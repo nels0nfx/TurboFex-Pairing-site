@@ -679,3 +679,14 @@ He asked: add all possible plugin abilities to bot and site. Bot added ctx.quote
 - Wording cut hard (step text <= 130 characters, titles <= 40, at most 5 steps per host; a test enforces it). GitHub hosts: 5 steps (repo, bot files, service, variables, session ID). The "start right away" box is now one quiet line, and turns into a warning only under 90 seconds. "Already installed?" is a small link under the steps.
 - The long install command is ONE command split over short lines with `&& \` (stops if any part fails). Real-run tests still pass.
 - All new styles sit under `#app` in `tf2-deploy.css`, so no other page changes.
+
+## v3.38.0 — claim the login first, verify the download, bot reports online, auto-updates
+- LAUNCHER v2 (`downloads/launcher.js`): three placeholders (ID, site URL, ZIP SHA-256). At start it COLLECTS THE LOGIN from the site right away (same as the bot's own restore(): writes session/creds.json, adds `registered`), so the 5-minute ID window no longer includes the slow install. Nothing is replaced if a login already exists; if the site cannot be reached it falls back to writing the ID after the install. It downloads the bot from the site that gave it the file and refuses it if the SHA-256 differs (TFX_BOT_ZIP overrides and skips the check).
+- `/download/index.js` is served with the site address (PUBLIC_URL, else the request Host if it looks like an address) and the ZIP fingerprint filled in, never an ID.
+- ONLINE REPORT: `/api/session/<id>` also returns header `X-TFX-Online-Token`; `POST /api/bot/online {token, jid}` is accepted only for that token AND the paired number, counted once (`bot.online`), shown as `online`/`onlineAs` (masked) on `/api/job`. Needs `bot-patches/online-ping.patch` in the bot; without it nothing breaks.
+- Deploy page: version line, "Paste your bot log" (browser only, known messages), online evidence.
+- `tools/fetch-latest-release.js` updates downloads/ from the newest bot release when run BY HAND. There are no GitHub workflows (the owner's GitHub cannot run them), so run `node --test test/*.test.js` yourself before pushing. `REAL_HOST_CHECKLIST.md` lists what only real hosts can prove.
+- Fixed the stale FAQ/theme test (it read theme.js; the logic lives in tf2-theme.js).
+
+## v3.38.1
+- Removed the two GitHub workflow files; nothing else changed.

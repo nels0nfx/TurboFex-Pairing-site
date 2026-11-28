@@ -92,6 +92,14 @@ function createApp(opts = {}) {
   const deployData = require('./public/deploy-data.js');
   const DOWNLOADS = opts.downloadsDir || path.join(__dirname, 'downloads');
   const picks = new Map();   // visitor:host:day -> time (so a host is counted once per visitor per day)
+  const tokens = new Map();  // sha256(online token) -> { digits, jobId, at, reported }: lets a bot that collected a login say it is online
+  // the address people reach this site on (set PUBLIC_URL on the host to pin it; otherwise taken from the request, and only if it looks like a normal address)
+  const publicUrl = (req) => {
+    const fixed = String(env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+    if (/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(fixed)) return fixed;
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim(), proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(localhost|127\.|\[::1\])/.test(host) ? 'http' : 'https');
+    return /^[a-z0-9.-]+(:\d+)?$/i.test(host) && /^https?$/.test(proto) ? proto + '://' + host : '';
+  };
   const hostingMeta = () => { try { const m = JSON.parse(fs.readFileSync(path.join(DOWNLOADS, 'hosting.json'), 'utf8')); return m && m.sha256 && m.file && m.size ? m : null; } catch (err) { return null; } };
 const store = makeStore({
     dir: path.join(dataDir, 'sessions'),
@@ -403,7 +411,7 @@ const store = makeStore({
       const used = !!job.usedAt; // the bot has already logged in with this ID
       const idExpired = job.state === 'linked' && idLeft === 0 && !used;
       if (idExpired || used) job.sessionId = null;
-      return send(res, 200, { state: job.state, method: job.method, dm: job.dm, qr, code: job.code, sessionId: job.sessionId, idSecondsLeft: idLeft, expired: idExpired, used, error: job.error, secondsLeft: Math.max(0, Math.round((job.createdAt + JOB_MAX - Date.now()) / 1000)) });
+      return send(res, 200, { state: job.state, method: job.method, dm: job.dm, qr, code: job.code, sessionId: job.sessionId, idSecondsLeft: idLeft, expired: idExpired, used, online: !!job.online, onlineAs: job.online ? job.online.as : null, error: job.error, secondsLeft: Math.max(0, Math.round((job.createdAt + JOB_MAX - Date.now()) / 1000)) });
     }
 
     // 2b) Deploy Centre (public): which host a visitor picked. A client-reported UI action (the server cannot verify a person's intent), counted once per
@@ -428,8 +436,13 @@ const store = makeStore({
     if ((req.method === 'GET' || req.method === 'HEAD') && p === deployData.LAUNCHER_PATH) {
       let m, buf; try { m = JSON.parse(fs.readFileSync(path.join(DOWNLOADS, 'launcher.json'), 'utf8')); buf = fs.readFileSync(path.join(DOWNLOADS, 'launcher.js')); } catch (err) { buf = null; }
       if (!buf || !m || buf.length !== m.size || !buf.toString('utf8').includes(deployData.PLACEHOLDER)) return send(res, 404, { error: 'The launcher is not available right now.' });
-      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Disposition': 'attachment; filename="index.js"', 'Content-Length': buf.length, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
-      return res.end(req.method === 'HEAD' ? undefined : buf);
+      let text = buf.toString('utf8'), site = publicUrl(req);
+      const hm = hostingMeta();
+      if (site) text = text.split(deployData.SITE_PLACEHOLDER).join("'" + site + "'");
+      if (hm && /^[a-f0-9]{64}$/.test(hm.sha256)) text = text.split(deployData.SHA_PLACEHOLDER).join("'" + hm.sha256 + "'");
+      const out = Buffer.from(text, 'utf8');
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Content-Disposition': 'attachment; filename="index.js"', 'Content-Length': out.length, 'Cache-Control': 'no-store', 'Vary': 'Host, X-Forwarded-Host, X-Forwarded-Proto', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+      return res.end(req.method === 'HEAD' ? undefined : out);
     }
     if ((req.method === 'GET' || req.method === 'HEAD') && p === '/api/hosting') {
       const m = hostingMeta(); if (!m) return send(res, 404, { error: 'The hosting ZIP is not available.' });
@@ -451,6 +464,22 @@ const store = makeStore({
       return stream.pipe(res), undefined;
     }
 
+    // 2e) A bot that collected its login says it is online. Counted only with the one-time token from ITS collection AND the same WhatsApp number that was
+    //     paired. It is the bot's own report (TurboFex cannot see WhatsApp), and it is labelled that way.
+    if (req.method === 'POST' && p === '/api/bot/online') {
+      if (limited('online', ip, 30, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' });
+      let b; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
+      const m = typeof b.jid === 'string' ? /^(\d{6,16})(?::\d+)?@s\.whatsapp\.net$/.exec(b.jid) : null;
+      const t = typeof b.token === 'string' && /^[a-f0-9]{32}$/.test(b.token) ? tokens.get(crypto.createHash('sha256').update(b.token).digest('hex')) : null;
+      if (!m || !t || !t.digits || m[1] !== t.digits) return send(res, 400, { ok: false });
+      if (!t.reported) {   // first report for this collection only: reconnects do not count again
+        t.reported = Date.now(); const as = admin.maskNum(t.digits), job = t.jobId ? jobs.get(t.jobId) : null;
+        if (job) job.online = { at: t.reported, as };
+        events.record('bot.online', { numm: as, ipm: admin.maskIp(ip) });
+      }
+      return send(res, 200, { ok: true });
+    }
+
     // 3) the bot downloads its login with the session ID
     if (req.method === 'GET' && p.startsWith('/api/session/')) {
       const fwho = { client: admin.idOf('client', ip), ipm: admin.maskIp(ip) };
@@ -461,7 +490,11 @@ const store = makeStore({
       if (!creds) { events.record('session.fetch', { ...fwho, ok: false, detail: 'not_found_expired_or_used' }); return send(res, 404, { error: 'Session ID not found, expired, or already used.' }); }
       // tell the page that waits for it: this ID has now been used by the bot
       const canon = normalizeId(id);
-      for (const j of jobs.values()) if (j.sessionId && normalizeId(j.sessionId) === canon) { j.usedAt = Date.now(); j.sessionId = null; }
+      const onlineToken = crypto.randomBytes(16).toString('hex'), digits = String((creds.me && creds.me.id) || '').split(/[:@]/)[0].replace(/\D/g, '');
+      let jobOfId = null;
+      for (const j of jobs.values()) if (j.sessionId && normalizeId(j.sessionId) === canon) { j.usedAt = Date.now(); j.sessionId = null; jobOfId = j.id; }
+      tokens.set(crypto.createHash('sha256').update(onlineToken).digest('hex'), { digits, jobId: jobOfId, at: Date.now(), reported: 0 });
+      res.setHeader('X-TFX-Online-Token', onlineToken);   // the bot keeps it and uses it once, when WhatsApp really connects
       // a fetch counts as successful only once the login has been written out completely; if the connection broke first it is recorded as a failure
       let settled = false;
       res.once('finish', () => { if (!settled) { settled = true; events.record('session.fetch', { ...fwho, ok: true }); } });
@@ -518,6 +551,7 @@ const store = makeStore({
     for (const [id, j] of jobs) if (j.doneAt && now - j.doneAt > JOB_TTL) jobs.delete(id);
     for (const [k, r] of rids) if (now - r.at > JOB_TTL) rids.delete(k);
     for (const [k, t] of picks) if (now - t > 26 * 3600 * 1000) picks.delete(k);
+    for (const [k, t] of tokens) if (now - t.at > 7 * 24 * 3600 * 1000) tokens.delete(k);
     for (const [k, list] of hits) if (!list.some((t) => now - t < 15 * 60 * 1000)) hits.delete(k);
     try {
       store.sweep();

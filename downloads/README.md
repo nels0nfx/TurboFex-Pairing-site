@@ -22,3 +22,7 @@ If you add a new development-only file to the bot that must not be public, add i
 - To update just the launcher: `node tools/prepare-hosting-zip.js --launcher path/to/deploy-index.js`
 - The tool refuses a launcher with no placeholder, two placeholders, a syntax error, or a session ID/secret already in it.
 - Note: the launcher downloads the bot from the address written in its own `ZIP_URL` (GitHub releases unless TFX_BOT_ZIP is set), not from this site's ZIP.
+
+## Updating by hand
+After you publish a new bot release, either run `node tools/fetch-latest-release.js` (it downloads the newest release from your bot repo and rebuilds downloads/; if the repo is private set BOT_REPO_TOKEN to a token that can read it) or `node tools/prepare-hosting-zip.js path/to/TurboFex-hosting-vX_Y_Z.zip`. Both check everything first and change nothing if the release is bad or already current. Then `git add downloads && git commit && git push`.
+The launcher in downloads/ has three quoted placeholders (`__TFX_SESSION_ID__`, `__TFX_SITE_URL__`, `__TFX_ZIP_SHA256__`). The tools never replace it with an older one. Keep the newest `deploy-index.js` in the bot repo too. Set `PUBLIC_URL` on the host (for example https://turbofex-pair.onrender.com) to pin the address that goes into the launcher; otherwise it is taken from the request.

@@ -2,17 +2,27 @@
 // Upload ONLY this file (index.js) to your host and start it. It downloads the bot, installs it, links your WhatsApp
 // number with the session ID written below, and starts the bot. It needs nothing but Node.js 18 or newer.
 //
-// FOR THE PAIR SITE: replace the text  __TFX_SESSION_ID__  on the line below with the person's session ID
-// (TFX-XXXX-XXXX-XXXX) and give the result to them as a download named  index.js.
+// FOR THE PAIR SITE: replace the three quoted texts below (the site does this when it hands out the file):
+//   __TFX_SESSION_ID__  the person's session ID (TFX-XXXX-XXXX-XXXX)
+//   __TFX_SITE_URL__    the address of the pairing site, e.g. https://turbofex-pair.onrender.com
+//   __TFX_ZIP_SHA256__  the SHA-256 fingerprint of the bot ZIP that the site serves
+// A text that is left as it is simply switches that feature off.
 const SESSION_ID = '__TFX_SESSION_ID__';
+const SITE_URL = '__TFX_SITE_URL__';
+const ZIP_SHA256 = '__TFX_ZIP_SHA256__';
 
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 
 const ROOT = __dirname;
-const ZIP_URL = process.env.TFX_BOT_ZIP || 'https://github.com/nels0nfx/TurboFex/releases/latest/download/TurboFex-hosting.zip';
+const filled = (v) => typeof v === 'string' && v !== '' && !/^__TFX_[A-Z0-9_]+__$/.test(v);
+const SITE = filled(SITE_URL) && /^https?:\/\/[^\s'"]+$/i.test(SITE_URL) ? SITE_URL.replace(/\/+$/, '') : '';
+const WANT_SHA = filled(ZIP_SHA256) && /^[a-f0-9]{64}$/i.test(ZIP_SHA256) ? ZIP_SHA256.toLowerCase() : '';
+// the bot comes from the pairing site that gave you this file (its fingerprint is checked), unless you point TFX_BOT_ZIP somewhere else
+const ZIP_URL = process.env.TFX_BOT_ZIP || (SITE ? SITE + '/download/TurboFex-hosting.zip' : 'https://github.com/nels0nfx/TurboFex/releases/latest/download/TurboFex-hosting.zip');
 const ID_RE = /^TFX-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 const say = (t) => console.log(`⚡ TurboFex: ${t}`);
 
@@ -83,6 +93,41 @@ function cleanId() {
   return ID_RE.test(raw) ? raw : '';
 }
 
+// Collect the login from the pairing site RIGHT AWAY, before the slow install: a session ID only lives 5 minutes, and installing can take longer.
+// This does what the bot itself does at start (download the login, save it as session/creds.json), so the bot then simply finds it.
+// Returns 'ok' | 'linked' (already has a login: nothing is replaced) | 'expired' | 'offline' (could not reach the site: fall back to the old way) | 'nosite'
+async function claim(id) {
+  const dir = path.resolve(ROOT, process.env.SESSION_DIR || 'session');
+  if (fs.existsSync(path.join(dir, 'creds.json'))) return 'linked';
+  if (!SITE) return 'nosite';
+  say('Collecting your login from the pairing site...');
+  let last = 'offline';
+  for (let i = 1; i <= 3; i++) {
+    try {
+      const res = await fetch(`${SITE}/api/session/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(45000) });
+      if (res.status === 404 || res.status === 400) return 'expired';
+      if (!res.ok) throw new Error(`the site answered ${res.status}`);
+      const creds = await res.json();
+      if (creds && creds.me && creds.me.id) creds.registered = true;   // a login made by QR scan has "me" but no "registered" flag
+      if (!creds || !creds.registered || !(creds.me && creds.me.id)) return 'expired';
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'creds.json.tmp'), JSON.stringify(creds));
+      fs.renameSync(path.join(dir, 'creds.json.tmp'), path.join(dir, 'creds.json'));
+      const token = res.headers.get('x-tfx-online-token');   // lets the bot tell the site it is online (see core/onlineping.js)
+      if (token && /^[a-f0-9]{16,64}$/i.test(token)) {
+        const data = path.resolve(ROOT, process.env.TURBOFEX_DATA || 'data');
+        fs.mkdirSync(data, { recursive: true });
+        fs.writeFileSync(path.join(data, 'online-token.txt'), token + '\n');
+      }
+      return 'ok';
+    } catch (err) {
+      last = 'offline';
+      if (i < 3) await new Promise((r) => setTimeout(r, 3000 * i));
+    }
+  }
+  return last;
+}
+
 function writeSession(id) {
   if (!id) return false;
   if (fs.existsSync(path.join(ROOT, 'session', 'creds.json'))) return false; // already linked: an old ID must not replace a working login
@@ -105,8 +150,14 @@ async function main() {
   const installed = fs.existsSync(DONE) && fs.existsSync(path.join(ROOT, 'core', 'boot.js'));
 
   if (!installed) {
+    let saved = false; // true once the login is already collected (no ID needs writing later)
     if (!id && !fs.existsSync(path.join(ROOT, 'session', 'creds.json'))) {
       say('No valid session ID is written in this file. Get one on the pairing site and download a new index.js there.');
+    } else if (id) {
+      const got = await claim(id);
+      if (got === 'ok') { saved = true; say('Your login is collected. The session ID has been used, so the install can take as long as it needs.'); }
+      else if (got === 'expired') say('The session ID has expired or was already used, so no login was collected. The bot will install anyway. Pair again on the site for a new ID.');
+      else if (got === 'offline') say('Could not reach the pairing site to collect your login yet. Installing first; the bot will try again when it starts.');
     }
     say('Downloading the bot (about 1 MB)...');
     let buf;
@@ -114,6 +165,11 @@ async function main() {
       buf = await download(ZIP_URL);
     } catch (err) {
       return fail(`I could not download the bot (${String(err.message).slice(0, 80)}). Check that your host allows internet access, then start again.`);
+    }
+    if (WANT_SHA && !process.env.TFX_BOT_ZIP) {   // the fingerprint the site gave this file: refuse a damaged, cut-off or different download
+      const have = crypto.createHash('sha256').update(buf).digest('hex');
+      if (have !== WANT_SHA) return fail('The downloaded bot does not match the fingerprint from the pairing site, so it was NOT installed. Start again; if it keeps happening, tell the site owner.');
+      say('Download checked: it matches the pairing site fingerprint.');
     }
 
     let launcherReplacement = null;
@@ -144,7 +200,7 @@ async function main() {
       if (r.status !== 0) return fail('The packages could not be installed. Check that your host has npm and internet access, then start again.');
     }
 
-    if (writeSession(id)) say('Your session ID is saved.');
+    if (!saved && writeSession(id)) say('Your session ID is saved.');
     fs.writeFileSync(DONE, new Date().toISOString());
     fs.writeFileSync(path.join(ROOT, 'index.js.new'), launcherReplacement);
     fs.renameSync(path.join(ROOT, 'index.js.new'), path.join(ROOT, 'index.js')); // from now on, this file IS the bot's own index.js
@@ -152,8 +208,12 @@ async function main() {
     return start();
   }
 
-  // already installed (this file was started again before it was replaced): save the ID if there is a new one, then start
-  if (writeSession(id)) say('Your session ID is saved.');
+  // already installed (this file was started again before it was replaced): collect the login if there is a new ID, then start
+  if (id) {
+    const got = await claim(id);
+    if (got === 'ok') say('Your login is collected.');
+    else if (got !== 'linked' && got !== 'expired' && writeSession(id)) say('Your session ID is saved.');
+  }
   return start();
 }
 

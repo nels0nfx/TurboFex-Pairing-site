@@ -41,3 +41,6 @@
 .dp-ans .steps li { padding: 12px 0; border-top: 1px solid var(--line); } .dp-ans .steps { border: 0; background: none; }
 .dp-list { list-style: none; padding: 0; margin: 0 0 4px; } .dp-list li { margin: 6px 0; padding-left: 14px; position: relative; font-size: 13px; color: var(--b); } .dp-list li::before { content: ""; position: absolute; left: 0; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: rgb(var(--acc)); }
 .dp-toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 50; padding: 10px 16px; border-radius: 99px; background: var(--t); color: var(--bg); font-size: 14px; box-shadow: 0 10px 30px rgb(0 0 0 / .35); }
+#dp-log { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg); color: var(--t); font: 12px/1.6 var(--mono); resize: vertical; }
+#dp-log:focus { outline: 0; border-color: rgb(var(--acc)); box-shadow: 0 0 0 3px rgb(var(--acc) / .2); }
+#dp-log-out .hint { margin-top: 8px; }

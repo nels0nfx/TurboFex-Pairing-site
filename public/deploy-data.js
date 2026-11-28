@@ -13,6 +13,8 @@
   var ZIP_PATH = '/download/TurboFex-hosting.zip';       // only the GitHub-repository hosts use it
   var LAUNCHER_PATH = '/download/index.js';              // the one-file launcher, placeholder still in it
   var PLACEHOLDER = "'__TFX_SESSION_ID__'";
+  var SITE_PLACEHOLDER = "'__TFX_SITE_URL__'";
+  var SHA_PLACEHOLDER = "'__TFX_ZIP_SHA256__'";
   var GITHUB_NEW = 'https://github.com/new';
   var MASK = 'TFX-••••-••••-••••';
   var ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -66,6 +68,26 @@
     { id: 'webhost', name: 'Other web host', kind: 'github', blurb: 'Railway, Heroku and similar. Builds from GitHub.', warn: 'A host that wipes its disk on restart loses the login. Use one with a persistent disk.', verify: [LOG_OK, ONLINE, PING], trouble: CLOUD_T },
     { id: 'desktop', name: 'Windows / Mac', kind: 'file', blurb: 'Download one file and run it.', verify: [LOG_OK, ONLINE, PING], trouble: T }
   ];
+  var DIAG = [
+    [/is online as/i, 'good', 'The bot says it is online. WhatsApp is connected. Send .ping to check.'],
+    [/Login restored from the session ID|Your login is collected/i, 'good', 'The login was collected. The ID did its job.'],
+    [/does not know this session ID|expired or was already used/i, 'fix', 'The session ID expired (5 minutes) or was already used. Pair again, then use the new ID.'],
+    [/Could not reach the pairing site/i, 'fix', 'The bot could not reach the pairing site. Check the host has internet, wait a minute (the site may be waking up) and start again.'],
+    [/session ID is not valid/i, 'fix', 'The session ID is not in the right form. It looks like TFX-XXXX-XXXX-XXXX. Make the file again.'],
+    [/could not be saved/i, 'fix', 'The session folder cannot be written to. Check the folder permissions or the disk path.'],
+    [/No valid session ID is written in this file/i, 'fix', 'This index.js has no session ID. That is fine for installing. Add your ID afterwards with "Already installed? Add the ID only."'],
+    [/does not match the fingerprint/i, 'fix', 'The bot download did not match the site fingerprint, so nothing was installed. Start again. If it keeps failing, tell the site owner.'],
+    [/needs Node\.js 18|Node\.js \d+\.\d+\.\d+/i, 'fix', 'This host runs an old Node.js. Choose Node.js 18 or newer (20 is best).'],
+    [/EADDRINUSE/i, 'fix', 'Something else is using the port. Stop the other copy of the bot, then start again.'],
+    [/ENOTFOUND|EAI_AGAIN|getaddrinfo/i, 'fix', 'The host cannot look up internet addresses. Check its internet access.'],
+    [/spawn git ENOENT|git: command not found|git.*not found/i, 'fix', 'git is missing. Install it (Termux: pkg install git, Ubuntu: sudo apt install git) and start again.'],
+    [/packages could not be installed/i, 'fix', 'npm could not install the packages. Check npm and internet access, then start again.']
+  ];
+  function diagnose(text) {   // -> [{ kind: 'good'|'fix', advice }] in the order the log mentions them; only things we really know about
+    var s = String(text || '').slice(0, 20000), out = [];
+    DIAG.forEach(function (d) { if (d[0].test(s)) out.push({ kind: d[1], advice: d[2] }); });
+    return out;
+  }
   var byId = {}; H.forEach(function (h) { byId[h.id] = h; });
 
   var NODE = {
@@ -121,5 +143,5 @@
     if (id === 'termux') out.push({ title: 'Keep it running', text: 'Turn off battery optimisation for Termux.' });
     return { kind: 'file', steps: out };
   }
-  return { GUIDES: GUIDES, ZIP_PATH: ZIP_PATH, LAUNCHER_PATH: LAUNCHER_PATH, PLACEHOLDER: PLACEHOLDER, GITHUB_NEW: GITHUB_NEW, MASK: MASK, EXTRA_CHOICES: EXTRA_CHOICES, hosts: H, byId: byId, ids: H.map(function (h) { return h.id; }), normalizeId: normalizeId, buildLauncher: buildLauncher, dockerFiles: dockerFiles, DOCKERFILE: DOCKERFILE, COMPOSE: COMPOSE, plan: plan, sh: sh, ps: ps };
+  return { GUIDES: GUIDES, ZIP_PATH: ZIP_PATH, LAUNCHER_PATH: LAUNCHER_PATH, PLACEHOLDER: PLACEHOLDER, SITE_PLACEHOLDER: SITE_PLACEHOLDER, SHA_PLACEHOLDER: SHA_PLACEHOLDER, GITHUB_NEW: GITHUB_NEW, MASK: MASK, EXTRA_CHOICES: EXTRA_CHOICES, hosts: H, byId: byId, ids: H.map(function (h) { return h.id; }), normalizeId: normalizeId, buildLauncher: buildLauncher, dockerFiles: dockerFiles, DOCKERFILE: DOCKERFILE, COMPOSE: COMPOSE, plan: plan, diagnose: diagnose, sh: sh, ps: ps };
 });

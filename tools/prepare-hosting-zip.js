@@ -55,6 +55,7 @@ function build(srcBuf) {
 const PLACEHOLDER = "'__TFX_SESSION_ID__'";
 function checkLauncher(buf) {
   const text = Buffer.from(buf).toString('utf8'), problems = [];
+  for (const extra of ["'__TFX_SITE_URL__'", "'__TFX_ZIP_SHA256__'"]) if (text.split(extra).length > 2) problems.push('the launcher has ' + extra + ' more than once');
   if (text.split(PLACEHOLDER).length !== 2) problems.push('the launcher must contain ' + PLACEHOLDER + ' exactly once (the line: const SESSION_ID = ' + PLACEHOLDER + ';)');
   try { new vm.Script(text, { filename: 'index.js' }); } catch (err) { problems.push('the launcher has a syntax error: ' + err.message); }
   if (/TFX-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}/.test(text.replace(/TFX-XXXX-XXXX-XXXX/g, ''))) problems.push('the launcher already holds a session ID');
@@ -62,13 +63,37 @@ function checkLauncher(buf) {
   if (problems.length) { const err = new Error('The launcher is not ready:\n - ' + problems.join('\n - ')); err.problems = problems; throw err; }
   return text;
 }
+// how many of the site's placeholders a launcher knows about: more means a newer launcher (v1 = 1, v2 = 3)
+function generation(buf) { const s = Buffer.from(buf).toString('utf8'); return ["'__TFX_SESSION_ID__'", "'__TFX_SITE_URL__'", "'__TFX_ZIP_SHA256__'"].filter((p) => s.includes(p)).length; }
 function writeLauncher(buf, dir, source, version) {
   checkLauncher(buf);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'launcher.js'), buf);
   fs.writeFileSync(path.join(dir, 'launcher.json'), JSON.stringify({ size: buf.length, sha256: crypto.createHash('sha256').update(buf).digest('hex'), source, botVersion: version || null, builtAt: new Date().toISOString() }, null, 2) + '\n');
 }
-module.exports = { build, checkLauncher, writeLauncher, REMOVE, REQUIRED, PLACEHOLDER };
+module.exports = { build, checkLauncher, writeLauncher, generation, REMOVE, REQUIRED, PLACEHOLDER };
+
+// Builds the public ZIP (and the launcher, when the release has one) from a release ZIP and writes them into downloads/.
+// Returns { changed, version, files, removed, launcher } and writes nothing when the result is identical to what is already there.
+function apply(srcBuf, dir) {
+  const r = build(srcBuf);
+  fs.mkdirSync(dir, { recursive: true });
+  const sha = crypto.createHash('sha256').update(r.zip).digest('hex');
+  let old = null; try { old = JSON.parse(fs.readFileSync(path.join(dir, 'hosting.json'), 'utf8')); } catch (err) { /* first time */ }
+  let launcherSha = null; try { launcherSha = crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, 'launcher.js'))).digest('hex'); } catch (err) { /* none yet */ }
+  // never go backwards: a release ZIP that still carries an OLDER launcher must not replace the newer one already on the site
+  let current = null; try { current = fs.readFileSync(path.join(dir, 'launcher.js')); } catch (err) { /* none */ }
+  const older = !!(r.launcher && current && generation(r.launcher) < generation(current)), useLauncher = r.launcher && !older;
+  const newLauncher = useLauncher ? crypto.createHash('sha256').update(r.launcher).digest('hex') : null;
+  const same = old && old.sha256 === sha && (!newLauncher || newLauncher === launcherSha);
+  if (same) return { changed: false, version: r.version, files: r.files, removed: r.removed, launcher: !!useLauncher, launcherKept: older };
+  const file = `TurboFex-hosting-v${r.version.replace(/\./g, '_')}.zip`;
+  fs.writeFileSync(path.join(dir, 'TurboFex-hosting.zip'), r.zip);
+  fs.writeFileSync(path.join(dir, 'hosting.json'), JSON.stringify({ version: r.version, file, size: r.zip.length, sha256: sha, files: r.files, removed: r.removed, sourceSha256: crypto.createHash('sha256').update(srcBuf).digest('hex'), builtAt: new Date().toISOString() }, null, 2) + '\n');
+  if (useLauncher) writeLauncher(r.launcher, dir, 'zip', r.version);
+  return { changed: true, version: r.version, files: r.files, removed: r.removed, launcher: !!useLauncher, launcherKept: older };
+}
+module.exports.apply = apply;
 
 if (require.main === module) {
   const dir = path.join(__dirname, '..', 'downloads');
@@ -82,14 +107,9 @@ if (require.main === module) {
   const src = process.argv[2];
   if (!src) { console.error('Usage: node tools/prepare-hosting-zip.js path/to/TurboFex-hosting-vX_Y_Z.zip'); process.exit(2); }
   try {
-    const srcBuf = fs.readFileSync(src), r = build(srcBuf);
-    fs.mkdirSync(dir, { recursive: true });
-    const file = `TurboFex-hosting-v${r.version.replace(/\./g, '_')}.zip`;
-    fs.writeFileSync(path.join(dir, 'TurboFex-hosting.zip'), r.zip);
-    fs.writeFileSync(path.join(dir, 'hosting.json'), JSON.stringify({ version: r.version, file, size: r.zip.length, sha256: crypto.createHash('sha256').update(r.zip).digest('hex'), files: r.files, removed: r.removed, sourceSha256: crypto.createHash('sha256').update(srcBuf).digest('hex'), builtAt: new Date().toISOString() }, null, 2) + '\n');
-    console.log(`Hosting ZIP v${r.version}: ${r.files} files kept, ${r.removed.length} removed:\n  ${r.removed.join('\n  ')}\nWrote downloads/TurboFex-hosting.zip and downloads/hosting.json.`);
-    if (r.launcher) { writeLauncher(r.launcher, dir, 'zip', r.version); console.log('Wrote downloads/launcher.js and downloads/launcher.json (taken from deploy-index.js in the ZIP).'); }
-    else console.log('No deploy-index.js in this ZIP: downloads/launcher.js was left as it was.');
-    console.log('Commit the downloads folder and deploy.');
+    const r = apply(fs.readFileSync(src), dir);
+    console.log(r.changed ? `Hosting ZIP v${r.version}: ${r.files} files kept, ${r.removed.length} removed:\n  ${r.removed.join('\n  ')}\nWrote downloads/TurboFex-hosting.zip and downloads/hosting.json.` : `Hosting ZIP v${r.version} is already up to date. Nothing changed.`);
+    console.log(r.launcherKept ? 'NOTE: the deploy-index.js in this ZIP is OLDER than the launcher on the site, so the site\'s launcher was kept. Put the newest deploy-index.js into your bot repository too.' : r.launcher ? 'The launcher (deploy-index.js in the ZIP) was checked and used.' : 'No deploy-index.js in this ZIP: downloads/launcher.js was left as it was.');
+    if (r.changed) console.log('Commit the downloads folder and deploy.');
   } catch (err) { console.error(err.message); process.exit(1); }
 }

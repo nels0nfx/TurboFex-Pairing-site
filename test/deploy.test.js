@@ -210,41 +210,6 @@ test('prepare tool: only a launcher with one placeholder, valid syntax and no ID
   assert.ok(!zipkit.read(r.zip).some((e) => e.name === 'deploy-index.js'), 'and is not in the public hosting ZIP'); assert.ok(r.removed.includes('deploy-index.js'));
 });
 
-test('/download/index.js serves the launcher with its placeholder (never an ID), as an index.js attachment; choosing the launcher is counted', async () => {
-  const { app } = boot(); const base = await listen(app);
-  const r = await fetch(base + '/download/index.js'), body = await r.text(), meta = JSON.parse(fs.readFileSync(path.join(DL, 'launcher.json'), 'utf8'));
-  assert.strictEqual(r.status, 200); assert.match(r.headers.get('content-disposition'), /attachment; filename="index\.js"/); assert.match(r.headers.get('content-type'), /javascript/);
-  assert.strictEqual(body, LAUNCHER); assert.strictEqual(crypto.createHash('sha256').update(body).digest('hex'), meta.sha256); assert.ok(body.includes("'__TFX_SESSION_ID__'"));
-  assert.strictEqual((await fetch(base + '/download/index.js', { method: 'HEAD' })).status, 200);
-  assert.strictEqual((await post(base, '/api/deploy/choose', { platform: 'launcher' })).status, 200); assert.strictEqual((await post(base, '/api/deploy/choose', { platform: 'launcher-first' })).status, 200);
-  assert.deepStrictEqual(app.events.all().filter((e) => e.type === 'deploy.platform').map((e) => e.platform), ['launcher', 'launcher-first']);
-  app.close();
-  const none = boot({ downloadsDir: tmp('tfx-nl-') }); const b2 = await listen(none.app); assert.strictEqual((await fetch(b2 + '/download/index.js')).status, 404); none.app.close();
-});
-
-test('END TO END: the launcher the site generates really installs the bot package and saves the ID where the bot reads it (run for real against the hosting ZIP the site serves)', async () => {
-  const { app } = boot(); const base = await listen(app);
-  const env = (dir) => ({ ...process.env, TFX_BOT_ZIP: base + '/download/TurboFex-hosting.zip', TFX_SKIP_INSTALL: '1', TFX_NO_START: '1', SESSION_ID: '' });
-  // 1) with the ID filled in by the site
-  const dir = tmp('tfx-e2e-'); fs.writeFileSync(path.join(dir, 'index.js'), D.buildLauncher(LAUNCHER, REAL_ID));
-  const r = await execFile(process.execPath, ['index.js'], { cwd: dir, env: env(dir), timeout: 60000 });
-  assert.match(r.stdout, /Unpacked \d+ files/); assert.match(r.stdout, /Your session ID is saved/); assert.match(r.stdout, /Install finished/);
-  assert.strictEqual(botReq('core/sessionid.js').parseIds(fs.readFileSync(path.join(dir, 'session_id.txt'), 'utf8'))[0].id, REAL_ID, 'the real bot parser reads what the launcher wrote');
-  assert.ok(fs.existsSync(path.join(dir, '.tfx-installed')) && fs.existsSync(path.join(dir, 'core', 'boot.js')) && fs.existsSync(path.join(dir, 'package.json')));
-  assert.strictEqual(fs.readFileSync(path.join(dir, 'index.js'), 'utf8').includes('__TFX_SESSION_ID__'), false, 'the launcher replaced itself with the bot\'s own index.js');
-  assert.ok(!fs.existsSync(path.join(dir, 'tests')) && !fs.readdirSync(dir).some((f) => /private/i.test(f)), 'no private or development files were installed');
-  // 2) the file WITHOUT an ID (install first): installs, writes no session file, and says so
-  const dir2 = tmp('tfx-e2e2-'); fs.writeFileSync(path.join(dir2, 'index.js'), LAUNCHER);
-  const r2 = await execFile(process.execPath, ['index.js'], { cwd: dir2, env: env(dir2), timeout: 60000 });
-  assert.match(r2.stdout, /No valid session ID is written in this file/); assert.match(r2.stdout, /Install finished/); assert.ok(!fs.existsSync(path.join(dir2, 'session_id.txt')) || !/SESSION_ID=TFX/.test(fs.readFileSync(path.join(dir2, 'session_id.txt'), 'utf8')));
-  // 3) an already-linked bot is never overwritten by an old ID
-  const dir3 = tmp('tfx-e2e3-'); fs.mkdirSync(path.join(dir3, 'session'), { recursive: true }); fs.writeFileSync(path.join(dir3, 'session', 'creds.json'), '{}'); fs.writeFileSync(path.join(dir3, 'index.js'), D.buildLauncher(LAUNCHER, REAL_ID));
-  await execFile(process.execPath, ['index.js'], { cwd: dir3, env: env(dir3), timeout: 60000 });
-  assert.ok(!fs.existsSync(path.join(dir3, 'session_id.txt')) || !fs.readFileSync(path.join(dir3, 'session_id.txt'), 'utf8').includes(REAL_ID), 'a working login is not replaced');
-  app.close();
-});
-
-
 // ================= the smart plans, run for real =================
 function stubBin(names) { const bin = tmp('tfx-sb-'); for (const b of names) fs.writeFileSync(path.join(bin, b), '#!/bin/sh\necho "$(basename $0) $*" >> "$HOME/calls.log"\n', { mode: 0o755 }); return bin; }
 const runAsync = (line, home, env) => execFile('bash', ['-c', line], { cwd: home, env: { ...process.env, HOME: home, ...env }, timeout: 90000 });
@@ -285,34 +250,6 @@ test('Docker package: three small files (Dockerfile, compose, index.js with the 
 
 // ================= the commands, run for real =================
 const cmdOf = (id, o, sid, installed) => D.plan(id, { origin: o }, sid, { installed }).steps.flatMap((s) => s.cmds || []);
-
-test('END TO END (Termux): the generated "install with your session ID" command fetches the launcher from the site, fills the ID, installs the real bot package and saves the ID', async () => {
-  const { app } = boot(); const base = await listen(app), home = tmp('tfx-tm-');
-  const line = cmdOf('termux', base, REAL_ID, false)[1].lines[0], dir = path.join(home, 'turbofex');
-  const r = await runAsync(line, home, { TFX_BOT_ZIP: base + '/download/TurboFex-hosting.zip', TFX_SKIP_INSTALL: '1', TFX_NO_START: '1', SESSION_ID: '' });
-  assert.match(r.stdout, /Your session ID is saved/); assert.strictEqual(botReq('core/sessionid.js').parseIds(fs.readFileSync(path.join(dir, 'session_id.txt'), 'utf8'))[0].id, REAL_ID);
-  assert.ok(fs.existsSync(path.join(dir, 'core', 'boot.js')), 'the real bot was installed');
-  app.close();
-});
-
-test('VPS commands run for real: only the launcher\'s placeholder changes (same bytes as the browser edit), pm2 is called; "installed" writes the ID and restarts', async () => {
-  const { app } = boot(); const base = await listen(app), bin = stubBin(['pm2']), env = { PATH: bin + ':' + process.env.PATH };
-  const home = tmp('tfx-vp-'); await runAsync(cmdOf('vps', base, REAL_ID, false)[1].lines[0], home, env);
-  assert.strictEqual(fs.readFileSync(path.join(home, 'turbofex', 'index.js'), 'utf8'), LAUNCHER.replace("'__TFX_SESSION_ID__'", "'" + REAL_ID + "'"));
-  assert.strictEqual(fs.readFileSync(path.join(home, 'calls.log'), 'utf8').trim(), 'pm2 start index.js --name turbofex\npm2 save');
-  const home2 = tmp('tfx-vp2-'); fs.mkdirSync(path.join(home2, 'turbofex'), { recursive: true }); await runAsync(cmdOf('vps', base, REAL_ID, true)[0].lines[0], home2, env);
-  assert.strictEqual(botReq('core/sessionid.js').parseIds(fs.readFileSync(path.join(home2, 'turbofex', 'session_id.txt'), 'utf8'))[0].id, REAL_ID); assert.strictEqual(fs.readFileSync(path.join(home2, 'calls.log'), 'utf8').trim(), 'pm2 restart turbofex');
-  app.close();
-});
-
-test('Termux "already installed" writes the ID for the real bot, then restarts; the no-ID "install first" command installs the bot and says it has no ID', async () => {
-  const bin = stubBin(['node']), home = tmp('tfx-ti-'); fs.mkdirSync(path.join(home, 'turbofex'), { recursive: true });
-  await runAsync(cmdOf('termux', ORIGIN, REAL_ID, true)[0].lines[0], home, { PATH: bin + ':' + process.env.PATH });
-  assert.strictEqual(botReq('core/sessionid.js').parseIds(fs.readFileSync(path.join(home, 'turbofex', 'session_id.txt'), 'utf8'))[0].id, REAL_ID); assert.strictEqual(fs.readFileSync(path.join(home, 'calls.log'), 'utf8').trim(), 'node index.js');
-  const { app } = boot(); const base = await listen(app), h2 = tmp('tfx-tf-'), first = D.plan('termux', { origin: base }, '', { first: true }).steps.flatMap((s) => s.cmds || [])[1].lines[0];
-  const r = await runAsync(first, h2, { TFX_BOT_ZIP: base + '/download/TurboFex-hosting.zip', TFX_SKIP_INSTALL: '1', TFX_NO_START: '1', SESSION_ID: '' });
-  assert.match(r.stdout, /No valid session ID is written in this file/); assert.ok(fs.existsSync(path.join(h2, 'turbofex', 'core', 'boot.js'))); app.close();
-});
 
 // ================= the page =================
 const hostText = async (b, id) => { b.tab(id).click(); await wait(); return b.text(); };
@@ -414,4 +351,204 @@ test('simple: every host has at most 5 short steps, step text stays short, and l
     for (const p of sets) { assert.ok(p.steps.length <= 5, id + ': ' + p.steps.length + ' steps'); for (const s of p.steps) { assert.ok(s.title.length <= 40, id + ' title: ' + s.title); assert.ok((s.text || '').length <= 130, id + ' text too long: ' + s.text); } }
   }
   for (const id of ['termux', 'vps']) { const line = cmdOf(id, ORIGIN, REAL_ID, false)[1].lines[0]; assert.ok(line.split('\n').every((l) => l.length <= 78), id + ': no long line'); assert.strictEqual(cp.spawnSync('bash', ['-n'], { input: line }).status, 0); }
+});
+
+// ================= the launcher v2: collects the login FIRST, checks the download, tells the site the bot is online =================
+const http = require('http');
+const HOSTING = () => JSON.parse(fs.readFileSync(path.join(DL, 'hosting.json'), 'utf8'));
+const served = (base) => LAUNCHER.split("'__TFX_SITE_URL__'").join("'" + base + "'").split("'__TFX_ZIP_SHA256__'").join("'" + HOSTING().sha256 + "'");
+const CREDS = { me: { id: '2348023456789:1@s.whatsapp.net' }, noiseKey: 'k', registered: true };
+const mkId = (app, creds = CREDS) => app.store.put({ ...creds }, Date.now());
+const launch = async (dir, env) => execFile(process.execPath, ['index.js'], { cwd: dir, env: { ...process.env, TFX_SKIP_INSTALL: '1', TFX_NO_START: '1', SESSION_ID: '', ...env }, timeout: 80000 });
+const getServed = async (base) => (await fetch(base + '/download/index.js')).text();
+
+test('/download/index.js: the site address and the ZIP fingerprint are filled in, the session ID is not; an attachment named index.js; counted choices', async () => {
+  const { app } = boot(); const base = await listen(app);
+  const r = await fetch(base + '/download/index.js'), body = await r.text();
+  assert.strictEqual(r.status, 200); assert.match(r.headers.get('content-disposition'), /attachment; filename="index\.js"/); assert.match(r.headers.get('content-type'), /javascript/); assert.strictEqual(r.headers.get('cache-control'), 'no-store');
+  assert.strictEqual(body, served(base), 'only the site address and fingerprint differ from the stored launcher'); assert.ok(body.includes("'__TFX_SESSION_ID__'"), 'the ID placeholder is still there'); assert.ok(!/TFX-[A-HJ-NP-Z2-9]{4}-/.test(body.replace(/TFX-XXXX/g, '')));
+  assert.strictEqual((await fetch(base + '/download/index.js', { method: 'HEAD' })).status, 200);
+  assert.strictEqual((await post(base, '/api/deploy/choose', { platform: 'launcher' })).status, 200); assert.strictEqual((await post(base, '/api/deploy/choose', { platform: 'launcher-first' })).status, 200);
+  assert.deepStrictEqual(app.events.all().filter((e) => e.type === 'deploy.platform').map((e) => e.platform), ['launcher', 'launcher-first']);
+  // a made-up Host header can not put a different address into the file
+  const evil = await new Promise((res) => { http.get({ host: '127.0.0.1', port: app.server.address().port, path: '/download/index.js', headers: { Host: "evil.com'; process.exit()//" } }, (r2) => { let s = ''; r2.on('data', (c) => (s += c)); r2.on('end', () => res(s)); }); });
+  assert.ok(evil.includes("'__TFX_SITE_URL__'") && !evil.includes('evil.com'), 'a bad Host is ignored: the site address stays unfilled');
+  app.close();
+  const pinned = boot({ env: { PUBLIC_URL: 'https://turbofex-pair.example/', SITE_SECRET: 's', PAIR_LIMIT: '50', NUMBER_LIMIT: '50' } }); const b2 = await listen(pinned.app);
+  assert.ok((await getServed(b2)).includes("const SITE_URL = 'https://turbofex-pair.example';"), 'PUBLIC_URL pins the address'); pinned.app.close();
+  const none = boot({ downloadsDir: tmp('tfx-nl-') }); const b3 = await listen(none.app); assert.strictEqual((await fetch(b3 + '/download/index.js')).status, 404); none.app.close();
+});
+
+test('EARLY CLAIM: the launcher collects the login first (the ID is already used when the slow download starts), checks the fingerprint, installs, and the bot is happy with the result', async () => {
+  const { app } = boot(); const base = await listen(app), id = mkId(app), dir = tmp('tfx-ec-');
+  let peekAtDownload = 'never asked'; const zipBuf = fs.readFileSync(path.join(DL, 'TurboFex-hosting.zip'));
+  const slow = http.createServer((q, s) => { peekAtDownload = app.store.peek(id); s.writeHead(200, { 'content-type': 'application/zip' }); s.end(zipBuf); }); await new Promise((r) => slow.listen(0, '127.0.0.1', r));
+  fs.writeFileSync(path.join(dir, 'index.js'), D.buildLauncher(await getServed(base), id));
+  const r = await launch(dir, { TFX_BOT_ZIP: `http://127.0.0.1:${slow.address().port}/bot.zip` });
+  slow.close();
+  assert.strictEqual(peekAtDownload, null, 'by the time the bot download started, the session ID had already been used');
+  assert.match(r.stdout, /Your login is collected/); assert.doesNotMatch(r.stdout, /Your session ID is saved/);
+  const creds = JSON.parse(fs.readFileSync(path.join(dir, 'session', 'creds.json'), 'utf8')); assert.strictEqual(creds.me.id, CREDS.me.id); assert.strictEqual(creds.registered, true);
+  assert.ok(fs.existsSync(path.join(dir, 'core', 'boot.js')) && fs.existsSync(path.join(dir, '.tfx-installed'))); assert.ok(!fs.existsSync(path.join(dir, 'session_id.txt')) || !fs.readFileSync(path.join(dir, 'session_id.txt'), 'utf8').includes(id), 'the ID is not left lying around');
+  assert.match(fs.readFileSync(path.join(dir, 'data', 'online-token.txt'), 'utf8'), /^[a-f0-9]{32}\n$/, 'the one-time online token was kept for the bot');
+  // the REAL bot, started afterwards with the login in place (with or without the old ID still around), has nothing left to complain about
+  const S = botReq('core/sessionid.js'), logs = [], fakeFetch = (u, o) => fetch(u, o);
+  for (const withFile of [false, true]) {
+    const f = path.join(dir, 'sid-' + withFile + '.txt'); if (withFile) fs.writeFileSync(f, 'SESSION_ID=' + id + '\n');
+    const out = await S.restore({ sessionId: '', sessionIdFile: f, sessionDir: path.join(dir, 'session'), pairSiteUrl: base }, (m) => logs.push(m), fakeFetch, { tries: 1, pauseMs: 1, timeoutMs: 5000 });
+    assert.strictEqual(out, 'skipped', 'withFile=' + withFile); }
+  assert.ok(!logs.some((m) => /fail|not know|expired/i.test(m)), logs.join(' | '));
+  app.close();
+});
+
+test('the launcher checks the bot download against the site fingerprint and installs nothing if it does not match', async () => {
+  const d = tmp('tfx-bad-'); fs.copyFileSync(path.join(DL, 'hosting.json'), path.join(d, 'hosting.json')); fs.copyFileSync(path.join(DL, 'launcher.js'), path.join(d, 'launcher.js')); fs.copyFileSync(path.join(DL, 'launcher.json'), path.join(d, 'launcher.json'));
+  const real = fs.readFileSync(path.join(DL, 'TurboFex-hosting.zip')); const bad = Buffer.from(real); bad[bad.length - 40] ^= 0xff; fs.writeFileSync(path.join(d, 'TurboFex-hosting.zip'), bad);   // same size, one byte different
+  const { app } = boot({ downloadsDir: d }); const base = await listen(app), dir = tmp('tfx-bad2-'), id = mkId(app);
+  fs.writeFileSync(path.join(dir, 'index.js'), D.buildLauncher(await getServed(base), id));
+  await assert.rejects(launch(dir, {}), (e) => /does not match the fingerprint/.test(e.stdout + e.stderr));
+  assert.ok(!fs.existsSync(path.join(dir, 'core')) && !fs.existsSync(path.join(dir, '.tfx-installed')), 'nothing was installed');
+  // a good download passes and says so
+  const ok = boot(); const b2 = await listen(ok.app), dir2 = tmp('tfx-ok2-'); fs.writeFileSync(path.join(dir2, 'index.js'), D.buildLauncher(await getServed(b2), mkId(ok.app)));
+  assert.match((await launch(dir2, {})).stdout, /Download checked: it matches the pairing site fingerprint/); ok.app.close(); app.close();
+});
+
+test('early claim edge cases: an expired ID, an ID that is not claimed because the bot is already linked, and a site that is unreachable (old way as the fallback)', async () => {
+  const { app } = boot(); const base = await listen(app);
+  // expired / unknown ID: say so, install anyway, write no ID
+  const a = tmp('tfx-ex-'); fs.writeFileSync(path.join(a, 'index.js'), D.buildLauncher(await getServed(base), 'TFX-ABCD-EFGH-JKMN'));
+  const ra = await launch(a, {}); assert.match(ra.stdout, /session ID has expired or was already used/); assert.ok(fs.existsSync(path.join(a, 'core', 'boot.js'))); assert.ok(!fs.existsSync(path.join(a, 'session', 'creds.json')));
+  // already linked: nothing is replaced and the ID is NOT used up
+  const b = tmp('tfx-ln-'), id = mkId(app); fs.mkdirSync(path.join(b, 'session'), { recursive: true }); fs.writeFileSync(path.join(b, 'session', 'creds.json'), '{"mine":true}'); fs.writeFileSync(path.join(b, 'index.js'), D.buildLauncher(await getServed(base), id));
+  await launch(b, {}); assert.strictEqual(fs.readFileSync(path.join(b, 'session', 'creds.json'), 'utf8'), '{"mine":true}'); assert.ok(app.store.peek(id), 'the ID was not used up');
+  // unreachable site: fall back to writing the ID for the bot to use after the install (ZIP comes from the override)
+  const c = tmp('tfx-of-'), dead = http.createServer(); await new Promise((r) => dead.listen(0, '127.0.0.1', r)); const deadUrl = 'http://127.0.0.1:' + dead.address().port; dead.close();
+  fs.writeFileSync(path.join(c, 'index.js'), D.buildLauncher(served(deadUrl), 'TFX-ABCD-EFGH-JKMN'));
+  const rc = await launch(c, { TFX_BOT_ZIP: base + '/download/TurboFex-hosting.zip' }); assert.match(rc.stdout, /Could not reach the pairing site to collect your login yet/); assert.match(rc.stdout, /Your session ID is saved/);
+  assert.strictEqual(botReq('core/sessionid.js').parseIds(fs.readFileSync(path.join(c, 'session_id.txt'), 'utf8'))[0].id, 'TFX-ABCD-EFGH-JKMN');
+  app.close();
+});
+
+test('END TO END (Termux): the generated install command fetches the launcher, fills the ID, collects the login, installs the real bot; the no-ID command installs and writes no ID', async () => {
+  const { app } = boot(); const base = await listen(app), home = tmp('tfx-tm-'), id = mkId(app);
+  const line = cmdOf('termux', base, id, false)[1].lines[0], dir = path.join(home, 'turbofex');
+  const r = await runAsync(line, home, { TFX_SKIP_INSTALL: '1', TFX_NO_START: '1', SESSION_ID: '' });
+  assert.match(r.stdout, /Your login is collected/); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'session', 'creds.json'), 'utf8')).me.id, CREDS.me.id); assert.ok(fs.existsSync(path.join(dir, 'core', 'boot.js')), 'the real bot was installed'); assert.strictEqual(app.store.peek(id), null);
+  const h2 = tmp('tfx-tf-'), first = D.plan('termux', { origin: base }, '', { first: true }).steps.flatMap((s) => s.cmds || [])[1].lines[0];
+  const r2 = await runAsync(first, h2, { TFX_SKIP_INSTALL: '1', TFX_NO_START: '1', SESSION_ID: '' });
+  assert.match(r2.stdout, /No valid session ID is written in this file/); assert.ok(fs.existsSync(path.join(h2, 'turbofex', 'core', 'boot.js'))); assert.ok(!fs.existsSync(path.join(h2, 'turbofex', 'session', 'creds.json'))); app.close();
+});
+
+test('VPS commands run for real: the served launcher is changed only at the ID placeholder (same bytes as the browser edit), pm2 is called; "installed" writes the ID and restarts', async () => {
+  const { app } = boot(); const base = await listen(app), bin = stubBin(['pm2']), env = { PATH: bin + ':' + process.env.PATH };
+  const home = tmp('tfx-vp-'); await runAsync(cmdOf('vps', base, REAL_ID, false)[1].lines[0], home, env);
+  assert.strictEqual(fs.readFileSync(path.join(home, 'turbofex', 'index.js'), 'utf8'), D.buildLauncher(served(base), REAL_ID));
+  assert.strictEqual(fs.readFileSync(path.join(home, 'calls.log'), 'utf8').trim(), 'pm2 start index.js --name turbofex\npm2 save');
+  const home2 = tmp('tfx-vp2-'); fs.mkdirSync(path.join(home2, 'turbofex'), { recursive: true }); await runAsync(cmdOf('vps', base, REAL_ID, true)[0].lines[0], home2, env);
+  assert.strictEqual(botReq('core/sessionid.js').parseIds(fs.readFileSync(path.join(home2, 'turbofex', 'session_id.txt'), 'utf8'))[0].id, REAL_ID); assert.strictEqual(fs.readFileSync(path.join(home2, 'calls.log'), 'utf8').trim(), 'pm2 restart turbofex');
+  app.close();
+});
+
+test('Termux "already installed" writes the ID for the real bot, then restarts', async () => {
+  const bin = stubBin(['node']), home = tmp('tfx-ti-'); fs.mkdirSync(path.join(home, 'turbofex'), { recursive: true });
+  await runAsync(cmdOf('termux', ORIGIN, REAL_ID, true)[0].lines[0], home, { PATH: bin + ':' + process.env.PATH });
+  assert.strictEqual(botReq('core/sessionid.js').parseIds(fs.readFileSync(path.join(home, 'turbofex', 'session_id.txt'), 'utf8'))[0].id, REAL_ID); assert.strictEqual(fs.readFileSync(path.join(home, 'calls.log'), 'utf8').trim(), 'node index.js');
+});
+
+// ---------- the bot says it is online ----------
+test('online report: the token comes only in a header, is tied to the paired number, counts once, and a wrong token or number is refused', async () => {
+  const { app, calls } = boot(); const base = await listen(app);
+  const started = await post(base, '/api/pair', { method: 'code', number: '8023456789', country: 'NG', rid: 'abcdefgh12' }); const job = started.json.job;
+  calls[0].hooks.onLinked({ me: { id: '2348023456789:1@s.whatsapp.net' }, registered: true, noiseKey: 'k' });
+  const j0 = await (await fetch(base + '/api/job/' + job)).json(); assert.ok(j0.sessionId && j0.online === false);
+  const r = await fetch(base + '/api/session/' + encodeURIComponent(j0.sessionId)), body = await r.text(), token = r.headers.get('x-tfx-online-token');
+  assert.strictEqual(r.status, 200); assert.match(token, /^[a-f0-9]{32}$/); assert.ok(!body.includes(token), 'the token is not in the body the bot saves');
+  const jid = '2348023456789:7@s.whatsapp.net';
+  assert.strictEqual((await post(base, '/api/bot/online', { token: 'f'.repeat(32), jid })).status, 400, 'unknown token');
+  assert.strictEqual((await post(base, '/api/bot/online', { token, jid: '2348000000000:1@s.whatsapp.net' })).status, 400, 'a different number');
+  assert.strictEqual((await post(base, '/api/bot/online', { token, jid: 'x' })).status, 400); assert.strictEqual((await post(base, '/api/bot/online', { token: 'short', jid })).status, 400);
+  assert.strictEqual((await (await fetch(base + '/api/job/' + job)).json()).online, false, 'nothing counted yet');
+  assert.strictEqual((await post(base, '/api/bot/online', { token, jid })).status, 200); assert.strictEqual((await post(base, '/api/bot/online', { token, jid })).status, 200);
+  const j1 = await (await fetch(base + '/api/job/' + job)).json(); assert.strictEqual(j1.online, true); assert.match(j1.onlineAs, /^\+234•••89$/, 'only a masked number is shown');
+  assert.strictEqual(app.events.all().filter((e) => e.type === 'bot.online').length, 1, 'a repeat report is not counted twice'); assert.ok(!JSON.stringify(app.events.all()).includes('2348023456789'), 'no full number in the log');
+  assert.strictEqual(A.total(Object.values(A.summarize(app.events.all()))).totals.online, 1);
+  for (let i = 0; i < 30; i++) await post(base, '/api/bot/online', { token: 'a'.repeat(32), jid }); assert.strictEqual((await post(base, '/api/bot/online', { token, jid })).status, 429, 'rate limited');
+  app.close();
+});
+
+test('bot patch: applies cleanly to the v1.8.4 files, parses, and a patched bot saves the token when it collects its login and reports once when it is online', async () => {
+  const dir = tmp('tfx-patch-'); fs.cpSync(bot(), dir, { recursive: true });
+  const ap = cp.spawnSync('patch', ['-p1', '-i', path.join(ROOT, 'bot-patches', 'online-ping.patch')], { cwd: dir, encoding: 'utf8' }); assert.strictEqual(ap.status, 0, ap.stdout + ap.stderr);
+  for (const f of ['core/onlineping.js', 'core/sessionid.js', 'whatsapp/connection.js']) assert.strictEqual(cp.spawnSync(process.execPath, ['--check', path.join(dir, f)]).status, 0, f);
+  assert.ok(fs.readFileSync(path.join(dir, 'whatsapp/connection.js'), 'utf8').includes("require('../core/onlineping').send(sock)")); assert.strictEqual(fs.readFileSync(path.join(ROOT, 'bot-patches', 'onlineping.js'), 'utf8'), fs.readFileSync(path.join(dir, 'core/onlineping.js'), 'utf8'));
+  const { app, calls } = boot(); const base = await listen(app), data = tmp('tfx-pd-'), sess = tmp('tfx-ps-');
+  const started = await post(base, '/api/pair', { method: 'code', number: '8023456789', country: 'NG' }); calls[0].hooks.onLinked({ me: { id: '2348023456789:1@s.whatsapp.net' }, registered: true, noiseKey: 'k' });
+  const id = (await (await fetch(base + '/api/job/' + started.json.job)).json()).sessionId;
+  const script = `const S=require('./core/sessionid.js'),O=require('./core/onlineping.js');(async()=>{const r=await S.restore({sessionId:${JSON.stringify(id)},sessionIdFile:'',sessionDir:${JSON.stringify(sess)},pairSiteUrl:${JSON.stringify(base)}},()=>{},globalThis.fetch,{tries:1,pauseMs:1,timeoutMs:5000});const had=require('fs').existsSync(O.FILE());const a=await O.send({user:{id:'2348023456789:3@s.whatsapp.net'}},{pairSiteUrl:${JSON.stringify(base)}});const left=require('fs').existsSync(O.FILE());const b=await O.send({user:{id:'2348023456789:3@s.whatsapp.net'}},{pairSiteUrl:${JSON.stringify(base)}});console.log(JSON.stringify({r,had,a,left,b}))})()`;
+  const out = await execFile(process.execPath, ['-e', script], { cwd: dir, env: { ...process.env, TURBOFEX_DATA: data }, timeout: 60000 });
+  assert.deepStrictEqual(JSON.parse(out.stdout.trim().split('\n').pop()), { r: 'restored', had: true, a: true, left: false, b: false }, 'login restored, token kept, reported once, token used up, second send does nothing');
+  const j = await (await fetch(base + '/api/job/' + started.json.job)).json(); assert.strictEqual(j.online, true); assert.strictEqual(j.used, true);
+  // a site that is asleep keeps the token for the next connection
+  fs.writeFileSync(path.join(data, 'online-token.txt'), 'a'.repeat(32) + '\n');
+  const down = await execFile(process.execPath, ['-e', `const O=require('./core/onlineping.js');(async()=>{const a=await O.send({user:{id:'2348023456789:3@s.whatsapp.net'}},{pairSiteUrl:'http://127.0.0.1:9'});console.log(JSON.stringify({a,kept:require('fs').existsSync(O.FILE())}))})()`], { cwd: dir, env: { ...process.env, TURBOFEX_DATA: data }, timeout: 30000 });
+  assert.deepStrictEqual(JSON.parse(down.stdout.trim()), { a: false, kept: true }); app.close();
+});
+
+// ---------- automatic release updates ----------
+test('fetch-latest-release: updates downloads/ from a (fake) GitHub release, does nothing when current, and a bad release changes nothing', async () => {
+  const { run } = require('../tools/fetch-latest-release');
+  const entries = zipkit.read(fs.readFileSync(path.join(DL, 'TurboFex-hosting.zip'))).filter((e) => !e.dir).map((e) => ({ name: e.name, data: e.data })); const pkg = JSON.parse(entries.find((e) => e.name === 'package.json').data.toString());
+  const mkZip = (version, extra) => { const es = entries.map((e) => (e.name === 'package.json' ? { name: e.name, data: Buffer.from(JSON.stringify({ ...pkg, version })) } : e)); return zipkit.write([...es, { name: 'deploy-index.js', data: Buffer.from(LAUNCHER) }, ...(extra || [])]); };
+  let release = { tag_name: 'v9.9.9', assets: [] }, asset = mkZip('9.9.9'), seen = [];
+  const gh = http.createServer((q, s) => { seen.push(q.headers.authorization || ''); if (q.url === '/repos/o/r/releases/latest') { s.writeHead(release ? 200 : 404, { 'content-type': 'application/json' }); return s.end(JSON.stringify(release || {})); } if (q.url === '/asset') { s.writeHead(200); return s.end(asset); } s.writeHead(404); s.end(); });
+  await new Promise((r) => gh.listen(0, '127.0.0.1', r)); const api = 'http://127.0.0.1:' + gh.address().port;
+  release.assets = [{ name: 'TurboFex-hosting-v9_9_9.zip', url: api + '/asset', browser_download_url: api + '/asset' }];
+  const d = tmp('tfx-dl2-'); for (const f of ['TurboFex-hosting.zip', 'hosting.json', 'launcher.js', 'launcher.json']) fs.copyFileSync(path.join(DL, f), path.join(d, f));
+  const env = { BOT_REPO: 'o/r', GITHUB_API: api, BOT_REPO_TOKEN: 'secret-token' };
+  const a = await run(env, d); assert.strictEqual(a.changed, true); assert.strictEqual(a.version, '9.9.9'); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(d, 'hosting.json'), 'utf8')).version, '9.9.9');
+  assert.ok(seen.includes('Bearer secret-token'), 'the token is sent to GitHub'); assert.ok(!zipkit.read(fs.readFileSync(path.join(d, 'TurboFex-hosting.zip'))).some((e) => e.name === 'deploy-index.js'), 'the launcher is published separately');
+  const b = await run(env, d); assert.strictEqual(b.changed, false, 'same release again changes nothing');
+  const before = fs.readFileSync(path.join(d, 'hosting.json'), 'utf8'); asset = mkZip('9.9.10', [{ name: 'x.private.md', data: Buffer.from('x') }]); asset = zipkit.write([...zipkit.read(asset).filter((e) => !e.dir).map((e) => ({ name: e.name, data: e.data })).filter((e) => e.name !== 'index.js')]);
+  await assert.rejects(run(env, d), /missing required file: index\.js/); assert.strictEqual(fs.readFileSync(path.join(d, 'hosting.json'), 'utf8'), before, 'a bad release changes nothing');
+  release = null; await assert.rejects(run(env, d), /GitHub answered 404/); gh.close();
+});
+
+test('no GitHub workflow files are shipped (the owner\'s GitHub cannot run them); the release tool stays as a by-hand command', () => {
+  assert.ok(!fs.existsSync(path.join(ROOT, '.github')), 'no .github folder');
+  assert.match(fs.readFileSync(path.join(ROOT, 'tools', 'fetch-latest-release.js'), 'utf8'), /node tools\/fetch-latest-release\.js/);
+});
+
+// ---------- page: online evidence, version, log helper ----------
+test('page: after the bot collected the ID it waits for the bot\'s own online report, and says whose it is; nothing is claimed before', async () => {
+  let online = false; const handler = (u, o) => (u.startsWith('/api/job/') ? R({ state: 'linked', sessionId: null, idSecondsLeft: 0, expired: false, used: true, online, onlineAs: online ? '+234•••89' : null }) : SESSIONLESS()(u, o));
+  const b = fakeBrowser({ job: 'job1234567', handler, hash: '#session' }); await wait(80);
+  let t = b.text(); assert.match(t, /Your bot collected its login/); assert.ok(!/reported it is online/.test(t), 'no claim yet'); online = true; await wait(5200);
+  t = b.text(); assert.match(t, /reported it is online as \+234•••89/); assert.match(t, /the bot's own report/);
+  const again = fakeBrowser({ job: 'job1234567', handler, hash: '#session' }); await wait(80); assert.match(again.text(), /reported it is online as \+234•••89/, 'coming back later shows it straight away');
+});
+
+test('page: shows the TurboFex version; the log helper explains only messages we know and never sends the log anywhere', async () => {
+  const b = fakeBrowser({ job: null, handler: SESSIONLESS() }); await wait(); assert.match(b.text(), /TurboFex v1\.8\.4/);
+  const ta = b.all((n) => n.id === 'dp-log')[0]; ta.value = '🔑 Getting your login...\nThe pairing site does not know this session ID. It expired.'; b.btn('Check my log').click(); await wait();
+  assert.match(b.text(), /expired \(5 minutes\) or was already used/); ta.value = 'something unrelated'; b.btn('Check my log').click(); await wait(); assert.match(b.text(), /Nothing I recognise/);
+  assert.ok(!b.ctx.requests.some((r) => /dp-log|expired/.test(String(r.o && r.o.body))), 'the log was not sent');
+});
+
+test('log helper: every pattern about the bot or launcher matches a message that really exists in their source (nothing invented); system errors are checked on their own', () => {
+  const src = ['core/sessionid.js', 'whatsapp/connection.js', 'core/hostport.js'].map((f) => fs.readFileSync(path.join(bot(), f), 'utf8')).join('\n') + LAUNCHER;
+  const samples = { good: ['The bot is online as 2348@s.whatsapp.net', 'Login restored from the session ID.', 'Your login is collected.'], fix: ['The pairing site does not know this session ID.', 'Could not reach the pairing site.', 'The session ID is not valid.', 'The login was downloaded but could not be saved', 'No valid session ID is written in this file.', 'does not match the fingerprint', 'expired or was already used'] };
+  for (const s of [...samples.good, ...samples.fix]) assert.ok(D.diagnose(s).length >= 1, 'recognised: ' + s);
+  for (const phrase of ['does not know this session ID', 'Could not reach the pairing site', 'session ID is not valid', 'could not be saved', 'No valid session ID is written in this file', 'does not match the fingerprint', 'is online as', 'Login restored from the session ID', 'Your login is collected']) assert.ok(src.includes(phrase), 'really in the source: ' + phrase);
+  assert.deepStrictEqual(D.diagnose('hello world'), []); assert.ok(D.diagnose('Error: listen EADDRINUSE :::8000').length === 1 && D.diagnose('getaddrinfo ENOTFOUND github.com').length === 1 && D.diagnose('spawn git ENOENT').length === 1);
+});
+
+test('updating from a release ZIP never downgrades the launcher: an older deploy-index.js is ignored (and said so), a newer one is used', () => {
+  const { apply, generation } = require('../tools/prepare-hosting-zip');
+  const old = LAUNCHER.split("const SITE_URL = '__TFX_SITE_URL__';\n").join('').split("const ZIP_SHA256 = '__TFX_ZIP_SHA256__';\n").join('');   // what the v1 launcher looked like: only the ID placeholder
+  assert.strictEqual(generation(old), 1); assert.strictEqual(generation(LAUNCHER), 3);
+  const entries = zipkit.read(fs.readFileSync(path.join(DL, 'TurboFex-hosting.zip'))).filter((e) => !e.dir).map((e) => ({ name: e.name, data: e.data }));
+  const rel = (launcher) => zipkit.write([...entries, { name: 'deploy-index.js', data: Buffer.from(launcher) }]);
+  const d = tmp('tfx-gen-'); for (const f of ['TurboFex-hosting.zip', 'hosting.json', 'launcher.js', 'launcher.json']) fs.copyFileSync(path.join(DL, f), path.join(d, f));
+  const r1 = apply(rel(old), d); assert.strictEqual(r1.launcherKept, true); assert.strictEqual(fs.readFileSync(path.join(d, 'launcher.js'), 'utf8'), LAUNCHER, 'the newer launcher on the site was kept');
+  const d2 = tmp('tfx-gen2-'); fs.writeFileSync(path.join(d2, 'launcher.js'), old); const r2 = apply(rel(LAUNCHER), d2); assert.strictEqual(r2.launcherKept, false); assert.strictEqual(fs.readFileSync(path.join(d2, 'launcher.js'), 'utf8'), LAUNCHER, 'a newer launcher replaces an older one');
 });

@@ -10,7 +10,7 @@
   var ORDER = ['termux', 'vps', 'docker', 'panel', 'render', 'koyeb', 'webhost', 'desktop'];
   var S = { p: 'termux', installed: false };
   var sid = '', src = '', expAt = 0, total = 300, collected = '', expired = false, pairing = null, info = null, msg = '', msgBad = false, busy = false, fileMsg = '', fileBad = false;
-  var tickT = 0, syncT = 0, reported = {};
+  var tickT = 0, syncT = 0, reported = {}, jobSeen = '', online = '', watchT = 0, logOut = null;
   var EXPIRED_MSG = 'Your session ID expired and was wiped from this page. Pair again for a new one.';
 
   // ---------- tiny helpers ----------
@@ -67,6 +67,7 @@
   function readJobId() { try { var j = JSON.parse(sessionStorage.getItem(JOBKEY) || 'null'); return j && typeof j.job === 'string' && /^[A-Za-z0-9_-]{6,64}$/.test(j.job) ? j.job : ''; } catch (e) { return ''; } }
   function lookJob() {   // the pairing page's own job record: linked + valid ID, or used, or nothing
     var id = readJobId(); if (!id) return Promise.resolve(null);
+    jobSeen = id;
     return fetch('/api/job/' + encodeURIComponent(id), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
   }
   function checkId(id) {
@@ -78,7 +79,17 @@
       checkId(sid).then(function (r) { if (r && r.valid === false && secsLeft() > 5) gone('likely'); else if (r && r.valid) expAt = Date.now() + r.secondsLeft * 1000; });
     p.then(function () { if (sid) syncT = setTimeout(resync, 20000); });
   }
-  function gone(kind) { collected = kind; clearSid(); render(); }   // no use any more: wipe it
+  function gone(kind) { collected = kind; clearSid(); if (kind === 'confirmed') watchOnline(); render(); }   // no use any more: wipe it
+  // after the bot collected its login, wait for ITS OWN report that it is online (needs the bot patch). Up to 10 minutes.
+  function watchOnline() {
+    if (!jobSeen) return; var tries = 0; clearTimeout(watchT);
+    (function poll() {
+      fetch('/api/job/' + encodeURIComponent(jobSeen), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        if (j && j.online) { online = j.onlineAs || 'your number'; render(); return; }
+        if (j && ++tries < 120) watchT = setTimeout(poll, 5000);
+      }).catch(function () { if (++tries < 120) watchT = setTimeout(poll, 5000); });
+    })();
+  }
   function usePasted() {
     var inp = document.getElementById('dp-id'), norm = D.normalizeId(inp && inp.value);
     if (!norm) { msg = 'That does not look like a session ID. It is TFX- followed by 12 letters and numbers.'; msgBad = true; return render(); }
@@ -94,6 +105,7 @@
   }
   function usePairing() { if (!pairing) return; var left = pairLeft(); if (left <= 0) { pairing = null; return render(); } setSid(pairing.id, 'pairing', left); pairing = null; render(); }
   function collectedNote() {
+    if (online) return el('div', { class: 'hint ok', text: 'Your bot reported it is online as ' + online + '. That is the bot\'s own report, sent when WhatsApp connected.' });
     return el('div', { class: 'hint warn', text: collected === 'confirmed' ? 'Your bot collected its login (TurboFex confirmed the ID was used). The ID is wiped from this page. That does not yet prove WhatsApp connected: check the log for "is online as".' : 'The ID stopped being valid before its time ran out, which usually means your bot collected it. TurboFex cannot tell this from other causes. The ID is wiped from this page. Check your bot log for "is online as".' });
   }
 
@@ -149,6 +161,17 @@
     h.trouble.forEach(function (t) { rows.push(el('details', {}, [el('summary', {}, [t.q, plus()]), el('p', { text: t.a })])); });
     return el('div', { class: 'panel mt' }, rows);
   }
+  function logHelper() {   // paste the bot's log; matched here in the browser against messages we know. Nothing is sent anywhere.
+    var ta = el('textarea', { id: 'dp-log', rows: '4', placeholder: 'Paste what your bot printed', spellcheck: 'false', 'aria-label': 'Bot log' }), out = el('div', { id: 'dp-log-out' });
+    var go = el('button', { type: 'button', class: 'btn' }, ['Check my log']);
+    go.addEventListener('click', function () {
+      while (out.firstChild) out.removeChild(out.firstChild);
+      var r = D.diagnose(ta.value);
+      if (!r.length) out.appendChild(el('p', { class: 'hint', text: 'Nothing I recognise. Check the troubleshooting list above, or look for a line starting with a warning sign.' }));
+      r.forEach(function (x) { out.appendChild(el('p', { class: x.kind === 'good' ? 'hint ok' : 'hint warn', text: x.advice })); });
+    });
+    return el('div', { class: 'panel mt' }, [el('details', {}, [el('summary', {}, ['Paste your bot log', plusIcon()]), el('div', { class: 'dp-ans' }, [ta, el('div', { class: 'btns' }, [go]), out, el('p', { class: 'hint', text: 'Checked here in your browser. Nothing is sent.' })])])]);
+  }
   function slowHost(h) {
     var first = D.plan(h.id, { origin: origin() }, '', { first: true }); if (!first || !first.steps) return null;
     return el('div', { class: 'panel mt' }, [el('details', {}, [el('summary', {}, ['My host is slow to install', plusIcon()]), el('div', { class: 'dp-ans' }, [el('p', { class: 'hint', text: 'An ID lasts 5 minutes. If installing takes longer, install without an ID first, then come back, choose "Already installed" and add it.' }), stepsList(first.steps)])])]);
@@ -158,7 +181,7 @@
     var tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Where to run it' });
     ORDER.forEach(function (id) { var b = el('button', { type: 'button', role: 'tab', 'data-p': id, 'aria-selected': id === S.p ? 'true' : 'false', text: D.byId[id].name }); b.addEventListener('click', function () { if (S.p !== id) { S.p = id; S.installed = false; fileMsg = ''; save(); report(id); render(); } }); tabs.appendChild(b); });
     v.appendChild(tabs);
-    v.appendChild(el('p', { class: 'sub', text: h.blurb }));
+    v.appendChild(el('p', { class: 'sub', text: h.blurb + (info && info.version ? ' · TurboFex v' + info.version : '') }));
     if (h.warn) v.appendChild(el('div', { class: 'warnbox mt' }, [icon('i-alert'), el('div', {}, [el('b', { text: 'Use a paid plan' }), el('p', { text: h.warn })])]));
     if (expired) v.appendChild(el('div', { class: 'hint warn', text: EXPIRED_MSG }));
     if (collected) { v.appendChild(collectedNote()); var again = el('button', { type: 'button', class: 'lnk', text: 'Deploy again with a new session ID' }); again.addEventListener('click', function () { collected = ''; expired = false; render(); }); v.appendChild(el('p', { class: 'hint' }, [again])); }
@@ -174,7 +197,7 @@
       }
       if (h.kind === 'file' && !S.installed) { var sh = slowHost(h); if (sh) v.appendChild(sh); }
     }
-    v.appendChild(faq(h));
+    v.appendChild(faq(h)); v.appendChild(logHelper());
     return v;
   }
   function render() {
@@ -188,9 +211,12 @@
   window.addEventListener('pagehide', function () { sid = ''; });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && sid) resync(); });
   restore(); render();
+  fetch('/api/hosting', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (x) { if (x && x.version) { info = x; if (!sid) render(); } }).catch(function () {});
   lookJob().then(function (j) {
     if (!j) return;
     if (j.state === 'linked' && j.sessionId && j.idSecondsLeft > 0 && !j.used && !j.expired) pairing = { id: String(j.sessionId), secs: j.idSecondsLeft, at: Date.now() };
+    // someone coming back after their bot already collected the ID: say so, and wait for the bot's own "I am online" report
+    if (j.state === 'linked' && j.used && !sid && !collected) { collected = 'confirmed'; if (j.online) online = j.onlineAs || 'your number'; else watchOnline(); render(); return; }
     // someone who just got their session ID: put it to use at once. No box to fill in.
     if (pairing && !sid && !collected) { usePairing(); return; }
     if (!sid) render();

@@ -364,7 +364,7 @@ test('v2.17: the FAQ replaces How to connect + Security tips and covers both; th
     assert.equal((html.match(/class="ftab( on)?"/g) || []).length, 3, 'three FAQ topic tabs'); assert.equal((html.match(/class="fpanel"/g) || []).length, 3);
     for (const w of ['Linked devices', 'Link a device', 'Never share your pairing code', 'session ID', 'Try again']) assert.ok(html.includes(w), w);
   } finally { app.close(); }
-  const th = fs2.readFileSync(path.join(__dirname, '../public/theme.js'), 'utf8');
+  const th = fs2.readFileSync(path.join(__dirname, '../public/tf2-theme.js'), 'utf8');   // the light/dark choice moved here from theme.js
   assert.ok(/prefers-color-scheme: dark/.test(th) && /addEventListener\('change'/.test(th), 'follows the phone setting, also live');
 });
 
