@@ -13,6 +13,7 @@ const { checkPlugin } = require('./plugin-check');
 const { createRegistry } = require('./registry');
 const { createDevCentre } = require('./devcentre');
 const { createBotStats } = require('./botstats');
+const { createDash } = require('./dash');
 const { createNextUi } = require('./nextui');
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -123,6 +124,7 @@ const store = makeStore({
     jobs: () => [...jobs.values()], stopJob: (j, m) => stopJob(j, m),
     defaults: { pair: pairLimit, number: Number(env.NUMBER_LIMIT) || 5, maxJobs },
   });
+  const dash = opts.dash || createDash({ env, dataDir, secret, cloud, events, maskNum: admin.maskNum });   // user accounts and the dashboard (see dash.js)
   // with a signing key on this site the Plugins page reads the store straight from here (no GitHub, nothing to push)
   const registry = opts.registry || (devcentre.autoOn
     ? createRegistry({ env: { ...env, REGISTRY_URL: 'local:///', REGISTRY_PUBLIC_KEY: devcentre.signingPublicKey }, fetcher: async (url) => { const b = devcentre.registryFile(String(url).slice('local:///'.length)); if (!b) throw new Error('status 404'); return b; } })
@@ -495,6 +497,8 @@ const store = makeStore({
       for (const j of jobs.values()) if (j.sessionId && normalizeId(j.sessionId) === canon) { j.usedAt = Date.now(); j.sessionId = null; jobOfId = j.id; }
       tokens.set(crypto.createHash('sha256').update(onlineToken).digest('hex'), { digits, jobId: jobOfId, at: Date.now(), reported: 0 });
       res.setHeader('X-TFX-Online-Token', onlineToken);   // the bot keeps it and uses it once, when WhatsApp really connects
+      const botKey = digits ? dash.issue(digits) : null;   // the key that links this bot to the dashboard (null while the dashboard is closed)
+      if (botKey) { res.setHeader('X-TFX-Bot-Key', botKey.header); if (jobOfId && jobs.get(jobOfId)) jobs.get(jobOfId).botId = botKey.id; }
       // a fetch counts as successful only once the login has been written out completely; if the connection broke first it is recorded as a failure
       let settled = false;
       res.once('finish', () => { if (!settled) { settled = true; events.record('session.fetch', { ...fwho, ok: true }); } });
@@ -502,13 +506,16 @@ const store = makeStore({
       return send(res, 200, creds);
     }
 
+    // the user dashboard: bots report in here, owners sign in and manage their bots (see dash.js)
+    if ((p.startsWith('/api/dash/') || p === '/api/bot/heartbeat' || p.startsWith('/api/bot/dash/')) && await dash.handle(req, res, p, { ip, send, readBody, limited, publicUrl: () => publicUrl(req), secure: /^https:/.test(publicUrl(req)), jobBot: (jid) => { const j = jobs.get(jid); return j && j.botId && j.online ? j.botId : null; } })) return;
+
     if (nextUi.serve(req, res, p)) return;
 
     // static page
     if (req.method === 'GET') {
       // The redesigned site is the live site. The old pages stay in the project but are not served; OLD_SITE=on brings them back at their old addresses (the new pages then sit at /new/...), as a rollback.
       const oldSite = String(env.OLD_SITE || '') === 'on';
-      const NEWPAGES = { home: 'new-home.html', install: 'new-install.html', deploy: 'new-deploy.html', pair: 'pair.html', about: 'new-about.html', terms: 'new-terms.html', privacy: 'new-privacy.html', rules: 'new-rules.html', support: 'new-support.html', plugins: 'new-plugins.html', developers: 'new-developers.html', playground: 'new-playground.html', docs: 'new-docs.html', 'plugin-guide': 'new-docs.html' };
+      const NEWPAGES = { home: 'new-home.html', install: 'new-install.html', deploy: 'new-deploy.html', dashboard: 'new-dashboard.html', pair: 'pair.html', about: 'new-about.html', terms: 'new-terms.html', privacy: 'new-privacy.html', rules: 'new-rules.html', support: 'new-support.html', plugins: 'new-plugins.html', developers: 'new-developers.html', playground: 'new-playground.html', docs: 'new-docs.html', 'plugin-guide': 'new-docs.html' };
       const OLDFILES = ['home.html', 'index.html', 'about.html', 'terms.html', 'privacy.html', 'plugins.html', 'developers.html', 'plugin-guide.html', 'rules.html', 'playground.html', 'community.html', 'support.html'];
       const PAGES = {};
       if (!oldSite) {
@@ -561,7 +568,7 @@ const store = makeStore({
   }, 30 * 1000);
   sweeper.unref();
 
-  return { server, store, jobs, events, admin, cloud, devcentre, close: () => { clearInterval(sweeper); admin.close(); events.close(); cloud.close().catch(() => {}); for (const j of jobs.values()) { clearTimeout(j.timer); try { j.handle.cancel(); } catch (e) {} } server.close(); } };
+  return { server, store, jobs, events, admin, cloud, devcentre, dash, close: () => { clearInterval(sweeper); dash.close(); admin.close(); events.close(); cloud.close().catch(() => {}); for (const j of jobs.values()) { clearTimeout(j.timer); try { j.handle.cancel(); } catch (e) {} } server.close(); } };
 }
 
 module.exports = { createApp, dmText, dmMessages, bold };
@@ -578,6 +585,7 @@ if (require.main === module) {
         if (pause) await wait(pause);
         const a = await cloud.restore(path.join(dataDir, 'admin'));
         const b = await cloud.restoreKv('dc:', path.join(dataDir, 'devcentre'));
+        await cloud.restoreKv('da:', path.join(dataDir, 'dash'));   // accounts, bot records and browser sessions of the dashboard
         if (a && !cloud.status().held) break;
       }
     }

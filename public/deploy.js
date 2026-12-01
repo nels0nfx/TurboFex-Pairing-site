@@ -104,8 +104,20 @@
     });
   }
   function usePairing() { if (!pairing) return; var left = pairLeft(); if (left <= 0) { pairing = null; return render(); } setSid(pairing.id, 'pairing', left); pairing = null; render(); }
+  // v3.39.0: once the bot reported online, its owner can open the dashboard from here (the pairing proved the number). Quietly absent while the dashboard is closed.
+  function dashButton() {
+    if (!jobSeen) return null;
+    var b = el('button', { class: 'btn', type: 'button', text: 'Open your dashboard' });
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      fetch('/api/dash/job-login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'tfx' }, body: JSON.stringify({ jobId: jobSeen }) })
+        .then(function (r) { if (r.ok) { location.assign('/dashboard'); } else { b.disabled = false; b.textContent = 'The dashboard is not available for this bot yet'; } })
+        .catch(function () { b.disabled = false; b.textContent = 'Could not reach the site. Try again'; });
+    });
+    return b;
+  }
   function collectedNote() {
-    if (online) return el('div', { class: 'hint ok', text: 'Your bot reported it is online as ' + online + '. That is the bot\'s own report, sent when WhatsApp connected.' });
+    if (online) return el('div', null, [el('div', { class: 'hint ok', text: 'Your bot reported it is online as ' + online + '. That is the bot\'s own report, sent when WhatsApp connected.' }), dashButton()]);
     return el('div', { class: 'hint warn', text: collected === 'confirmed' ? 'Your bot collected its login (TurboFex confirmed the ID was used). The ID is wiped from this page. That does not yet prove WhatsApp connected: check the log for "is online as".' : 'The ID stopped being valid before its time ran out, which usually means your bot collected it. TurboFex cannot tell this from other causes. The ID is wiped from this page. Check your bot log for "is online as".' });
   }
 

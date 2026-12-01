@@ -1,0 +1,32 @@
+/* Dashboard (v3.39.0). Uses the site's own colours (tf2.css variables), so dark and light both work. Everything sits inside #dash. */
+#dash .dh-card { border: 1px solid var(--line2); background: var(--s1); border-radius: var(--r); padding: 16px; margin: 0 0 12px; }
+#dash .dh-card h2, #dash .dh-card h3 { color: var(--t); font-size: 16px; font-weight: 600; margin: 0 0 6px; }
+#dash .dh-card p { font-size: 13.5px; line-height: 1.55; color: var(--m); margin: 4px 0 0; }
+#dash .dh-tabs { display: flex; gap: 8px; margin: 0 0 16px; }
+#dash .dh-tab { flex: 1; height: 42px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--b); font-size: 14px; cursor: pointer; }
+#dash .dh-tab[aria-selected="true"] { background: var(--s3); color: var(--t); border-color: rgb(var(--acc) / .6); }
+#dash .dh-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+#dash .dh-name { display: flex; align-items: center; gap: 10px; color: var(--t); font-weight: 600; font-size: 15px; min-width: 0; }
+#dash .dh-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 10px; background: var(--d); }
+#dash .dh-dot.on { background: rgb(var(--ok)); box-shadow: 0 0 0 3px rgb(var(--ok) / .2); }
+#dash .dh-state { font-size: 12.5px; color: var(--m); }
+#dash .dh-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 12px 0 0; }
+#dash .dh-facts div { background: var(--s2); border-radius: var(--rc); padding: 10px 12px; min-width: 0; }
+#dash .dh-facts span { display: block; font-size: 11.5px; color: var(--d); }
+#dash .dh-facts b { display: block; font-size: 14px; color: var(--t); font-weight: 500; margin-top: 2px; }
+#dash .dh-btn { height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--t); font-size: 14px; cursor: pointer; }
+#dash .dh-btn.main { background: var(--btn); border-color: transparent; color: #fff; }
+#dash .dh-btn.bad { border-color: rgb(var(--bad) / .6); color: rgb(var(--bad)); }
+#dash .dh-btn[disabled] { opacity: .6; cursor: default; }
+#dash .dh-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+#dash .dh-steps { counter-reset: s; margin: 10px 0 0; }
+#dash .dh-steps li { counter-increment: s; display: flex; gap: 12px; padding: 8px 0; font-size: 14px; color: var(--b); }
+#dash .dh-steps li::before { content: counter(s); width: 24px; height: 24px; min-width: 24px; border-radius: 50%; background: var(--s3); color: var(--t); font-size: 12px; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+#dash code { font-family: var(--mono); background: var(--s3); color: var(--t); padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+#dash .dh-msg { border: 1px solid var(--line2); border-radius: var(--rc); padding: 12px 14px; font-size: 13.5px; color: var(--b); margin: 0 0 12px; }
+#dash .dh-msg.err { border-color: rgb(var(--bad) / .5); }
+#dash .dh-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--b); }
+#dash .dh-list li:first-child { border-top: 0; }
+#dash .dh-list b { color: var(--t); font-weight: 500; }
+#dash .dh-small { font-size: 12.5px; color: var(--m); margin: 10px 0 0; }
+#dash .dh-a { display: inline-flex; align-items: center; }

@@ -3,8 +3,16 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-11-01 (pair site v2.9.1)
+Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
+
+## v3.39.0 - User dashboard, phase 1 (/dashboard)
+- dash.js (createDash) holds accounts, bot records, browser sessions and one-time sign-in links. Route hook in server.js for /api/dash/*, /api/bot/heartbeat, /api/bot/dash/*. Page: public/new-dashboard.html + dashboard.js + dashboard.css (text-only DOM, no inline style/script because of the CSP).
+- Trust root = pairing. /api/session/:id issues a bot key in header X-TFX-Bot-Key (botId.key). Site stores only sha256 of the key and an HMAC of the number. Bot sends Authorization: Bearer botId.key.
+- Sign-in: bot command .dashboard asks /api/bot/dash/link, owner opens /dashboard#in=<token> (token after #, single use, 5 min), page POSTs /api/dash/redeem, cookie tfx_acct (HttpOnly, 30 days). State-changing calls need header X-Requested-With: tfx.
+- Needs storage: open only when Supabase is on or env DASHBOARD=on; DASHBOARD=off forces closed. Persisted under data/dash and KV prefix da:.
+- Skipped on purpose: admin daily counters (only events.record dash.* lines). Privacy page wording NOT changed (owner approval needed).
+- Phases 2-5 (control channel, group modules, owner pages) are in the plan doc; not built.
 
 ## v3.17.0/3.17.1 - Logo, spinning cube, footer only on landing
 - Logo = owner's chrome "TF" picture, now real transparent PNGs: public/logo-light.png and public/logo-dark.png (swapped by theme). Do NOT use mix-blend-mode on them (it showed a white box inside the header, which has a backdrop blur). The shine is a ::after masked with the logo picture. Markup is the .mark span in partials/head2.html and foot2.html.
