@@ -1,14 +1,17 @@
-/* Dashboard page (v3.39.0). Phase 1: sign in with a one-time link from your own bot, see your bots, manage your account.
+/* Dashboard page (v3.40.0). Sign in with a one-time link from your own bot, or with your number and a code your bot sends you; see your bots,
+   manage one remotely (status, updates, settings, restart, activity) and manage your account.
    Everything shown is put on the page as text (never as HTML). The sign-in token travels after the # of the link, so it never reaches a server log. */
 (function () {
   'use strict';
   var box = document.getElementById('dash'), title = document.getElementById('dh-title'), lead = document.getElementById('dh-lead');
   var tab = 'bots', data = null, timer = null, notice = null;
+  var view = 'list', botId = null, bd = null, draft = {}, waitId = null, botMsg = null, busy = false;
 
   function el(tag, attrs) {
-    var n = document.createElement(tag), i, c;
-    if (attrs) for (var k in attrs) { if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), attrs[k]); else n.setAttribute(k, attrs[k]); }
-    for (i = 2; i < arguments.length; i++) { c = arguments[i]; if (c == null || c === false) continue; n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }
+    var n = document.createElement(tag), i, k;
+    function add(c) { var j; if (c == null || c === false) return; if (Array.isArray(c)) { for (j = 0; j < c.length; j++) add(c[j]); return; } n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }
+    if (attrs) for (k in attrs) { if (attrs[k] == null) continue; if (k === 'class') n.className = attrs[k]; else if (k === 'text') n.textContent = attrs[k]; else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), attrs[k]); else n.setAttribute(k, attrs[k]); }
+    for (i = 2; i < arguments.length; i++) add(arguments[i]);
     return n;
   }
   function api(path, body) {
@@ -33,11 +36,53 @@
   function head(t, l) { title.textContent = t; lead.textContent = l; }
   function show() { var a = [].slice.call(arguments); box.textContent = ''; a.forEach(function (n) { if (n) box.appendChild(n); }); }
   function msg(text, err) { return el('div', { class: 'dh-msg' + (err ? ' err' : ''), role: err ? 'alert' : 'status', text: text }); }
+  function fact(label, value) { return el('div', null, el('span', { text: label }), el('b', { text: value })); }
+  // a button that needs a second tap
+  function sure(label, again, cls, run) {
+    var b = el('button', { class: 'dh-btn ' + cls, type: 'button', text: label });
+    b.addEventListener('click', function () {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = again; setTimeout(function () { b.dataset.sure = ''; b.textContent = label; }, 5000); return; }
+      b.disabled = true; run();
+    });
+    return b;
+  }
 
   // ---------- views ----------
   function viewClosed() {
     head('Dashboard', 'The dashboard is not open yet.');
     show(el('div', { class: 'dh-card' }, el('h2', { text: 'Not open yet' }), el('p', { text: 'The dashboard needs saved storage on this site, and the site owner has not switched it on yet. Please check again later.' })));
+  }
+  function numberCard() {
+    var num = el('input', { class: 'dh-input', type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '+234 801 234 5678', 'aria-label': 'Your WhatsApp number' });
+    var code = el('input', { class: 'dh-input', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '6-digit code', 'aria-label': 'Your code' });
+    var out = el('div'), step2 = el('div', { class: 'dh-step2' });
+    var send = el('button', { class: 'dh-btn main', type: 'button', text: 'Send my code' });
+    var go = el('button', { class: 'dh-btn main', type: 'button', text: 'Sign in' });
+    function say(t, err) { out.textContent = ''; if (t) out.appendChild(msg(t, err)); }
+    send.addEventListener('click', function () {
+      if (!num.value.trim()) return say('Type your WhatsApp number first.', true);
+      send.disabled = true; say('');
+      api('/api/dash/code-send', { number: num.value }).then(function (r) {
+        send.disabled = false;
+        if (!r.ok) return say((r.json && r.json.error) || 'Could not send. Try again.', true);
+        step2.className = 'dh-step2 show';
+        say('If a bot is linked to this number, it is sending a code to your WhatsApp now. This can take up to a minute. The code works for 10 minutes.');
+        code.focus();
+      }).catch(function () { send.disabled = false; say('Could not reach the site. Try again.', true); });
+    });
+    go.addEventListener('click', function () {
+      if (!/^\d{6}$/.test(code.value.trim())) return say('The code has 6 digits.', true);
+      go.disabled = true;
+      api('/api/dash/code-verify', { number: num.value, code: code.value.trim() }).then(function (r) {
+        go.disabled = false;
+        if (!r.ok) return say((r.json && r.json.error) || 'That code did not work.', true);
+        load();
+      }).catch(function () { go.disabled = false; say('Could not reach the site. Try again.', true); });
+    });
+    step2.appendChild(code); step2.appendChild(el('div', { class: 'dh-btns' }, go));
+    return el('div', { class: 'dh-card' }, el('h2', { text: 'Or sign in with your number' }),
+      el('p', { text: 'Your bot sends a code to your own WhatsApp chat. Use the number the bot runs on.' }),
+      el('div', { class: 'dh-field' }, num), el('div', { class: 'dh-btns' }, send), out, step2);
   }
   function viewSignedOut(problem) {
     head('Your dashboard', 'Sign in with your WhatsApp number to see your bots.');
@@ -52,22 +97,21 @@
         ),
         el('p', { text: 'No link? Your bot may be older than this feature, or not linked on this site. Link your number once more and update the bot.' }),
         el('div', { class: 'dh-btns' }, el('a', { class: 'dh-btn main dh-a', href: '/pair', text: 'Link your number' }), el('a', { class: 'dh-btn dh-a', href: '/deploy', text: 'Deploy a bot' }))
-      )
+      ),
+      numberCard()
     );
   }
   function botCard(b, now) {
     var c = el('div', { class: 'dh-card' });
     c.appendChild(el('div', { class: 'dh-row' },
       el('div', { class: 'dh-name' }, el('span', { class: 'dh-dot' + (b.online ? ' on' : '') }), el('span', { text: b.label || 'Bot' })),
-      el('span', { class: 'dh-state', text: b.online ? 'Online' : 'Offline · seen ' + ago(b.lastSeen, now) })
+      el('span', { class: 'dh-state', text: (b.paused ? 'Paused · ' : '') + (b.online ? 'Online' : 'Offline · seen ' + ago(b.lastSeen, now)) })
     ));
     c.appendChild(el('div', { class: 'dh-facts' },
-      el('div', null, el('span', { text: 'Version' }), el('b', { text: b.version || 'not reported' })),
-      el('div', null, el('span', { text: 'Running for' }), el('b', { text: b.online ? span(b.uptime) : '–' })),
-      el('div', null, el('span', { text: 'Mode' }), el('b', { text: b.mode || '–' })),
-      el('div', null, el('span', { text: 'Runs on' }), el('b', { text: b.platform || '–' }))
+      fact('Version', b.version || 'not reported'), fact('Running for', b.online ? span(b.uptime) : '–'), fact('Mode', b.mode || '–'), fact('Runs on', b.platform || '–')
     ));
     var btns = el('div', { class: 'dh-btns' });
+    btns.appendChild(el('button', { class: 'dh-btn main', type: 'button', text: 'Manage', onclick: function () { openBot(b.id); } }));
     var un = el('button', { class: 'dh-btn bad', type: 'button', text: 'Unlink' });
     un.addEventListener('click', function () {
       if (un.dataset.sure !== '1') { un.dataset.sure = '1'; un.textContent = 'Tap again to unlink'; setTimeout(function () { un.dataset.sure = ''; un.textContent = 'Unlink'; }, 5000); return; }
@@ -102,19 +146,136 @@
     out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Where you are signed in' }),
       el('ul', { class: 'dh-list' }, data.sessions.map(function (s) { return el('li', null, el('b', { text: s.device + (s.current ? ' (this one)' : '') }), el('span', { text: 'used ' + ago(s.last, data.now) })); })),
       el('div', { class: 'dh-btns' },
-        el('button', { class: 'dh-btn', type: 'button', text: 'Sign out', onclick: function () { api('/api/dash/logout', {}).then(function () { notice = null; load(); }); } }),
-        el('button', { class: 'dh-btn', type: 'button', text: 'Sign out everywhere', onclick: function () { api('/api/dash/logout-all', {}).then(function () { notice = null; load(); }); } }))));
-    var del = el('button', { class: 'dh-btn bad', type: 'button', text: 'Delete my account' });
-    del.addEventListener('click', function () {
-      if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again to delete for good'; setTimeout(function () { del.dataset.sure = ''; del.textContent = 'Delete my account'; }, 6000); return; }
-      del.disabled = true;
-      api('/api/dash/delete-account', { confirm: 'delete' }).then(function (r) { notice = r.ok ? msg('Your account was deleted. Your bots keep working.') : msg('Could not delete. Try again.', true); load(); });
+        el('button', { class: 'dh-btn', type: 'button', text: 'Sign out', onclick: function () { api('/api/dash/logout', {}).then(function () { notice = null; view = 'list'; load(); }); } }),
+        el('button', { class: 'dh-btn', type: 'button', text: 'Sign out everywhere', onclick: function () { api('/api/dash/logout-all', {}).then(function () { notice = null; view = 'list'; load(); }); } }))));
+    var del = sure('Delete my account', 'Tap again to delete for good', 'bad', function () {
+      api('/api/dash/delete-account', { confirm: 'delete' }).then(function (r) { notice = r.ok ? msg('Your account was deleted. Your bots keep working.') : msg('Could not delete. Try again.', true); view = 'list'; load(); });
     });
     out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Delete account' }), el('p', { text: 'This removes your account, your bot links and every sign-in. Your bots themselves are not touched.' }), el('div', { class: 'dh-btns' }, del)));
     return out;
   }
+
+  // ---------- one bot ----------
+  var TYPE = { status: 'Status check', restart: 'Restart', update: 'Update', settings: 'Settings change', 'signin.code': 'Sign-in code' };
+  var STATE = { queued: 'Waiting for the bot', sent: 'Running', done: 'Done', failed: 'Failed', expired: 'Not picked up', lost: 'No answer' };
+  var LANG = { auto: 'Automatic', en: 'English', fr: 'French', es: 'Spanish', pt: 'Portuguese', ar: 'Arabic', id: 'Indonesian' };
+  function when(t) { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  function openBot(id) { view = 'bot'; botId = id; bd = null; draft = {}; waitId = null; botMsg = null; head('Manage bot', 'Loading…'); show(msg('Loading…')); loadBot(); }
+  function backToList() { view = 'list'; botId = null; bd = null; load(); }
+  function resultText(c) {
+    var r = c.res || {};
+    if (c.type === 'update' && r.state === 'uptodate') return 'You are up to date' + (r.current ? ' (v' + r.current + ').' : '.');
+    if (c.type === 'update' && r.state === 'available') return 'Version ' + r.latest + ' is available (you have ' + r.current + ').';
+    if (c.type === 'update' && r.state === 'installing') return 'Installing version ' + r.latest + '. The bot restarts by itself.';
+    if (c.type === 'restart') return 'The bot is restarting. It is back in a minute.';
+    if (c.type === 'settings') return 'Saved' + (r.applied && r.applied.length ? ': ' + r.applied.join(', ') + '.' : '.');
+    if (c.type === 'status') return 'Status refreshed.';
+    return 'Done.';
+  }
+  function checkWait() {   // shows how the action the owner just sent ended
+    if (!waitId || !bd) return;
+    var c = null; bd.cmds.forEach(function (x) { if (x.id === waitId) c = x; });
+    if (!c) return;
+    if (c.st === 'done') { botMsg = msg(resultText(c)); waitId = null; }
+    else if (c.st === 'failed') { botMsg = msg((c.note || 'The bot did not do it.') + ' Nothing was changed unless it says Saved.', true); waitId = null; }
+    else if (c.st === 'expired' || c.st === 'lost') { botMsg = msg(c.note || 'The bot did not answer. Check that it is online and try again.', true); waitId = null; }
+    else botMsg = msg((c.st === 'sent' ? 'The bot is doing it…' : 'Sent. Waiting for the bot… this can take up to a minute.'));
+  }
+  function loadBot() {
+    if (view !== 'bot') return;
+    return api('/api/dash/bot/' + botId).then(function (r) {
+      if (view !== 'bot') return;
+      if (r.status === 401) { data = { signedIn: false }; view = 'list'; return render(); }
+      if (!r.ok) { notice = msg((r.json && r.json.error) || 'That bot was not found.', true); return backToList(); }
+      bd = r.json; busy = false; checkWait(); renderBot();
+    }).catch(function () { botMsg = msg('Could not reach the site. Retrying…', true); renderBot(); });
+  }
+  function send(type, args, confirm) {
+    busy = true; botMsg = msg('Sending…'); renderBot();
+    api('/api/dash/cmd', { botId: botId, type: type, args: args || {}, confirm: confirm === true }).then(function (r) {
+      if (!r.ok) { botMsg = msg((r.json && r.json.error) || 'Could not send. Try again.', true); busy = false; return renderBot(); }
+      waitId = r.json.id; if (type === 'settings') draft = {};
+      loadBot();
+    }).catch(function () { botMsg = msg('Could not reach the site. Try again.', true); busy = false; renderBot(); });
+  }
+  function select(key, options, current) {
+    var s = el('select', { class: 'dh-input', 'aria-label': key });
+    options.forEach(function (o) { var op = el('option', { value: o[0], text: o[1] }); if (String(o[0]) === String(current)) op.selected = true; s.appendChild(op); });
+    s.addEventListener('change', function () { draft[key] = s.value; });
+    return s;
+  }
+  function field(label, control, help) { return el('div', { class: 'dh-field' }, el('label', { text: label }), control, help ? el('small', { text: help }) : null); }
+  function renderBot() {
+    if (view !== 'bot' || !bd) return;
+    var b = bd.bot, cfg = b.cfg || {}, can = b.online && bd.control && !b.paused && b.remote && !busy;
+    head(b.label || 'Manage bot', b.online ? 'Online' : 'Offline · seen ' + ago(b.lastSeen, bd.now));
+    var parts = [el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: '← My bots', onclick: backToList }))];
+    if (!bd.control) parts.push(msg('Remote control is switched off on this site for now. You can still see your bot here.', true));
+    else if (!b.online) parts.push(msg('The bot is offline, so actions are not available. Start it and this page updates by itself.', true));
+    else if (b.paused) parts.push(msg('Remote control is paused for this bot. Use "Resume" in Safety below.', true));
+    else if (!b.remote) parts.push(msg('Remote control is switched off on the bot itself. In WhatsApp, send ".dashboard remote on" to allow it.', true));
+    if (botMsg) parts.push(botMsg);
+
+    var health = el('div', { class: 'dh-card' }, el('h2', { text: 'Health' }),
+      el('div', { class: 'dh-facts' }, fact('Version', b.version || '–'), fact('Running for', b.online ? span(b.uptime) : '–'), fact('Mode', b.mode || '–'), fact('Runs on', b.platform || '–'),
+        fact('Memory', b.mem ? b.mem + ' MB' : '–'), fact('Node', b.node || '–')),
+      el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn', type: 'button', text: 'Refresh status', disabled: can ? null : 'disabled', onclick: function () { send('status'); } })));
+    parts.push(health);
+
+    var upd = el('div', { class: 'dh-card' }, el('h2', { text: 'Updates' }), el('p', { text: 'You have version ' + (b.version || '–') + '. Check first, then install if there is a new one. The bot restarts by itself after an update.' }),
+      el('div', { class: 'dh-btns' },
+        el('button', { class: 'dh-btn', type: 'button', text: 'Check for updates', disabled: can ? null : 'disabled', onclick: function () { send('update', { apply: false }); } }),
+        can ? sure('Update now', 'Tap again to update', 'main', function () { send('update', { apply: true }, true); }) : el('button', { class: 'dh-btn main', type: 'button', text: 'Update now', disabled: 'disabled' })));
+    parts.push(upd);
+
+    var form = el('div', { class: 'dh-card' }, el('h2', { text: 'Settings' }), el('p', { text: 'Only the settings below can be changed from here. Everything else stays in WhatsApp.' }));
+    var cur = function (k, d) { return draft[k] !== undefined ? draft[k] : (cfg[k] !== undefined ? cfg[k] : d); };
+    form.appendChild(field('Who can use the bot', select('mode', [['private', 'Only me (private)'], ['public', 'Everyone (public)']], cur('mode', 'private'))));
+    var pf = el('input', { class: 'dh-input', type: 'text', maxlength: '3', value: cur('prefix', ''), 'aria-label': 'Prefix', placeholder: '.' });
+    pf.addEventListener('input', function () { draft.prefix = pf.value; });
+    form.appendChild(field('Command symbol', pf, '1 to 3 symbols, no letters or numbers.'));
+    form.appendChild(field('Language', select('lang', Object.keys(LANG).map(function (k) { return [k, LANG[k]]; }), cur('lang', 'auto'))));
+    form.appendChild(field('Install updates by itself', select('autoupdate', [['true', 'On'], ['false', 'Off']], String(cur('autoupdate', true)))));
+    form.appendChild(field('Calls to the bot', select('anticall', [['off', 'Allow'], ['reject', 'Reject'], ['block', 'Reject and block']], cur('anticall', 'off'))));
+    form.appendChild(field('Link previews', select('linkpreview', [['true', 'On'], ['false', 'Off']], String(cur('linkpreview', true)))));
+    form.appendChild(el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Save changes', disabled: can ? null : 'disabled', onclick: function () {
+      var out = {}, n = 0;
+      Object.keys(draft).forEach(function (k) {
+        var v = draft[k];
+        if (k === 'autoupdate' || k === 'linkpreview') v = v === true || v === 'true';
+        if (k === 'prefix' && v === '') return;
+        if (JSON.stringify(v) !== JSON.stringify(cfg[k])) { out[k] = v; n++; }
+      });
+      if (!n) { botMsg = msg('Nothing to save: you have not changed anything.'); return renderBot(); }
+      send('settings', out);
+    } })));
+    parts.push(form);
+
+    parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Restart' }), el('p', { text: 'Restarts the bot. It is back in about a minute and tells you in WhatsApp.' }),
+      el('div', { class: 'dh-btns' }, can ? sure('Restart bot', 'Tap again to restart', 'bad', function () { send('restart', {}, true); }) : el('button', { class: 'dh-btn bad', type: 'button', text: 'Restart bot', disabled: 'disabled' }))));
+
+    parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Safety and limits' }),
+      el('ul', { class: 'dh-list' },
+        el('li', null, el('b', { text: 'What this page can do' }), el('span', { text: 'status, update, restart and the settings above' })),
+        el('li', null, el('b', { text: 'What it never does' }), el('span', { text: 'read chats, run commands as you, see your login or keys' })),
+        el('li', null, el('b', { text: 'You are told' }), el('span', { text: 'the bot messages you in WhatsApp for every change' }))),
+      el('p', { text: 'Every action is signed by this site and the bot checks it. You can also switch it off in WhatsApp with ".dashboard remote off".' }),
+      el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn' + (b.paused ? ' main' : ' bad'), type: 'button', text: b.paused ? 'Resume remote control' : 'Pause remote control', onclick: function () {
+        api('/api/dash/pause', { botId: botId, paused: !b.paused }).then(function (r) { botMsg = r.ok ? msg(b.paused ? 'Remote control is on again.' : 'Remote control is paused.') : msg('Could not change it. Try again.', true); loadBot(); });
+      } }))));
+
+    var act = el('div', { class: 'dh-card' }, el('h2', { text: 'Activity' }));
+    if (!bd.audit.length) act.appendChild(el('p', { text: 'Nothing yet. Actions you send from here are listed here.' }));
+    else act.appendChild(el('ul', { class: 'dh-list' }, bd.audit.map(function (e) {
+      return el('li', null, el('b', { text: (TYPE[e.type] || e.type) + ' · ' + (STATE[e.st] || e.st) }), el('span', { text: when(e.t) + (e.by ? ' · ' + e.by : '') + (e.note ? ' · ' + e.note : '') }));
+    })));
+    parts.push(act);
+    show.apply(null, parts);
+  }
+
   function render() {
     if (!data || !data.signedIn) return viewSignedOut();
+    if (view === 'bot') return renderBot();
     head('My bots', 'Signed in as ' + (data.account.methods[0] ? data.account.methods[0].label : 'you') + '.');
     var parts = [notice, tabs()].concat(tab === 'account' ? viewAccount() : viewBots());
     show.apply(null, parts);
@@ -138,6 +299,10 @@
       return load();
     }).catch(function () { viewSignedOut('Could not reach the site. Try the link again.'); });
   }
-  timer = setInterval(function () { if (!document.hidden && data && data.signedIn && tab === 'bots') api('/api/dash/me').then(function (r) { if (r.ok && r.json.signedIn) { data = r.json; render(); } }).catch(function () {}); }, 30000);
+  timer = setInterval(function () {
+    if (document.hidden || !data || !data.signedIn) return;
+    if (view === 'bot') { var a = document.activeElement; if (a && box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT')) return; loadBot(); return; }
+    if (tab === 'bots') api('/api/dash/me').then(function (r) { if (r.ok && r.json.signedIn) { data = r.json; render(); } }).catch(function () {});
+  }, 4000);
   start();
 })();

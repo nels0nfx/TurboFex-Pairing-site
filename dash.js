@@ -16,6 +16,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { createCtl } = require('./dashctl');
 
 const DAY = 86400000;
 const LINK_TTL = 5 * 60 * 1000, SESSION_TTL = 30 * DAY, BEAT_NEXT = 120, ONLINE_MS = 5 * 60 * 1000, MIN_BEAT_GAP = 20 * 1000;
@@ -28,7 +29,8 @@ const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(
 function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = Date.now }) {
   const dir = path.join(dataDir, 'dash');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const accts = new Map(), bots = new Map(), sess = new Map(), byIdentity = new Map(), links = new Map();
+  const accts = new Map(), bots = new Map(), sess = new Map(), byIdentity = new Map(), links = new Map(), audits = new Map();
+  let ctl = null;   // the control channel (dashctl.js), made below
   const idHash = (digits) => crypto.createHmac('sha256', String(secret)).update('wa:' + digits).digest('hex');
   const fileOf = (kind, id) => path.join(dir, kind + '_' + id + '.json');
   const ev = (type, f) => { try { if (events) events.record(type, f || {}); } catch (e) { /* the log never breaks the dashboard */ } };
@@ -44,10 +46,10 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
   }
   function load() {
     for (const f of fs.readdirSync(dir)) {
-      const m = /^(acct|bot|sess)_([0-9a-f]{16})\.json$/.exec(f); if (!m) continue;
+      const m = /^(acct|bot|sess|au)_([0-9a-f]{16})\.json$/.exec(f); if (!m) continue;
       let v = null; try { v = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch (e) { /* unreadable: ignored */ }
       if (!v || v.gone || v.id !== m[2]) { try { fs.rmSync(path.join(dir, f), { force: true }); } catch (e) { /* ok */ } continue; }
-      (m[1] === 'acct' ? accts : m[1] === 'bot' ? bots : sess).set(v.id, v);
+      (m[1] === 'acct' ? accts : m[1] === 'bot' ? bots : m[1] === 'au' ? audits : sess).set(v.id, v);
     }
     for (const a of accts.values()) for (const i of a.ids || []) byIdentity.set(i.t + ':' + i.h, a.id);
   }
@@ -81,7 +83,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     if (changed || first || now() - (rec.ps || 0) > PERSIST_GAP) { rec.ps = now(); save('bot', rec); }
     return { status: 200, json: { ok: true, next: BEAT_NEXT } };
   }
-  function removeBot(rec) { bots.delete(rec.id); drop('bot', rec.id); }
+  function removeBot(rec) { bots.delete(rec.id); drop('bot', rec.id); if (ctl) ctl.forget(rec.id); }
 
   // ---------- sign-in links ----------
   function mintLink(header, publicUrl) {
@@ -144,7 +146,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
   function view(req, ctxSess) {
     const { s, a } = ctxSess, t = now();
     const list = [...bots.values()].filter((b) => b.acct === a.id).sort((x, y) => (y.at || 0) - (x.at || 0)).map((b) => ({
-      id: b.id, label: b.l, online: !!b.at && t - b.at < ONLINE_MS, lastSeen: b.at || 0, version: b.v, uptime: b.up, platform: b.plat, mode: b.mode, since: b.created,
+      id: b.id, label: b.l, online: !!b.at && t - b.at < ONLINE_MS, lastSeen: b.at || 0, version: b.v, uptime: b.up, platform: b.plat, mode: b.mode, since: b.created, paused: !!b.paused,
     }));
     const ses = [...sess.values()].filter((x) => x.acct === a.id).sort((x, y) => y.last - x.last).map((x) => ({ id: x.id, device: x.dev, last: x.last, current: x.id === s.id }));
     return { signedIn: true, account: { id: a.id.slice(0, 6), created: a.created, methods: (a.ids || []).map((i) => ({ type: i.t, label: i.l })) }, bots: list, sessions: ses, now: t };
@@ -155,11 +157,15 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     for (const s of [...sess.values()]) if (s.acct === a.id) { sess.delete(s.id); drop('sess', s.id); }
     for (const i of a.ids || []) byIdentity.delete(i.t + ':' + i.h);
     accts.delete(a.id); drop('acct', a.id);
+    if (audits.has(a.id)) { audits.delete(a.id); drop('au', a.id); }
   }
+
+  ctl = createCtl({ bots, audits, now, save, drop, ev, botAuth, signInBot, idHash, isOpen, env, secret, ONLINE_MS });
 
   // ---------- housekeeping ----------
   function sweep() {
     const t = now();
+    ctl.sweep();
     for (const [k, l] of links) if (l.exp < t) links.delete(k);
     for (const b of [...bots.values()]) if ((!b.at && t - b.created > UNSEEN_KEEP) || (b.at && !b.acct && t - b.at > GONE_KEEP)) removeBot(b);
     for (const s of [...sess.values()]) if (t - s.last > SESSION_TTL) { sess.delete(s.id); drop('sess', s.id); }
@@ -171,18 +177,23 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
   // ctx: { ip, send, readBody, limited, publicUrl, secure, jobBot }. Returns true when the request was answered here.
   async function handle(req, res, p, ctx) {
     const { send, readBody, limited, ip } = ctx;
-    const json = async () => { try { const t = await readBody(req, 4096); return t ? JSON.parse(t) : {}; } catch (e) { return null; } };
+    const json = async (max = 4096) => { try { const t = await readBody(req, max); return t ? JSON.parse(t) : {}; } catch (e) { return null; } };
     const csrf = () => String(req.headers['x-requested-with'] || '') === 'tfx';   // a page of another site cannot add this header
     const closed = () => send(res, 503, { error: 'The dashboard is not open yet.' });
 
     if (req.method === 'GET' && p === '/api/dash/status') return send(res, 200, { open: isOpen() }), true;
 
     // --- from the bot ---
-    if (p === '/api/bot/heartbeat' || p === '/api/bot/dash/link' || p === '/api/bot/dash/unlink') {
+    if (p === '/api/bot/heartbeat' || p === '/api/bot/poll' || p === '/api/bot/result' || p === '/api/bot/dash/link' || p === '/api/bot/dash/unlink') {
       if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' }), true;
       if (!isOpen()) return closed(), true;
-      if (limited('dashbot', ip, 240, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (limited('dashbot', ip, 600, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const auth = req.headers.authorization;
+      if (p === '/api/bot/poll' || p === '/api/bot/result') {
+        const b = await json(8192); if (b === null) return send(res, 400, { error: 'Bad request.' }), true;
+        const r = p === '/api/bot/poll' ? await ctl.poll(auth, b, { onClose: (fn) => req.on('close', fn) }) : ctl.result(auth, b);
+        return send(res, r.status, r.json || { error: r.error, ...(r.retry ? { retry: r.retry } : {}) }), true;
+      }
       if (p === '/api/bot/heartbeat') {
         const b = await json(); if (b === null) return send(res, 400, { error: 'Bad request.' }), true;
         const r = heartbeat(auth, b); return send(res, r.status, r.json || { error: r.error, ...(r.retry ? { retry: r.retry } : {}) }), true;
@@ -211,9 +222,27 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       return send(res, 200, { ok: true, created: r.created }), true;
     }
 
+    if (p === '/api/dash/code-send' || p === '/api/dash/code-verify') {
+      if (req.method !== 'POST' || !csrf()) return send(res, 400, { error: 'Bad request.' }), true;
+      if (limited(p === '/api/dash/code-send' ? 'dashcs' : 'dashcv', ip, p === '/api/dash/code-send' ? 6 : 20, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many tries. Wait a few minutes.' }), true;
+      const b = await json(); if (!b) return send(res, 400, { error: 'Bad request.' }), true;
+      if (p === '/api/dash/code-send') { ctl.codeSend(b.number); return send(res, 200, { ok: true, minutes: 10 }), true; }   // the same answer whether or not a bot exists
+      const r = ctl.codeVerify(b.number, b.code, req.headers['user-agent']);
+      if (!r) return send(res, 400, { error: 'That code did not work. Ask for a new one.' }), true;
+      res.setHeader('Set-Cookie', cookieHeader(r.cookie, ctx.secure, SESSION_TTL / 1000));
+      return send(res, 200, { ok: true }), true;
+    }
+
     // --- everything below needs a signed-in browser ---
     const me = sessionOf(req);
     if (req.method === 'GET' && p === '/api/dash/me') return send(res, 200, me ? view(req, me) : { signedIn: false }), true;
+    if (req.method === 'GET' && p.startsWith('/api/dash/bot/')) {
+      const rec = me && reBot.test(p.slice(14)) ? bots.get(p.slice(14)) : null;
+      if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
+      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      return send(res, 200, ctl.detail(rec, me.a.id)), true;
+    }
     if (req.method !== 'POST') return send(res, 404, { error: 'Not found.' }), true;
     if (!csrf()) return send(res, 400, { error: 'Bad request.' }), true;
     if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
@@ -227,6 +256,13 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       removeBot(rec); ev('dash.bot.unlinked', { numm: rec.l, by: 'owner' }); return send(res, 200, { ok: true }), true;
     }
+    if (p === '/api/dash/cmd' || p === '/api/dash/pause') {
+      const b = await json(); const rec = b && reBot.test(String(b.botId)) ? bots.get(String(b.botId)) : null;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      if (p === '/api/dash/pause') { rec.paused = b.paused === true; save('bot', rec); ev('dash.pause', { on: rec.paused, numm: rec.l }); return send(res, 200, { ok: true, paused: rec.paused }), true; }
+      const r = ctl.send(rec, me.a.id, b, deviceOf(req.headers['user-agent']));
+      return send(res, r.status, r.json || { error: r.error }), true;
+    }
     if (p === '/api/dash/delete-account') {
       const b = await json(); if (!b || b.confirm !== 'delete') return send(res, 400, { error: 'Confirm first.' }), true;
       removeAccount(me.a); clear(); ev('dash.account.deleted', {}); return send(res, 200, { ok: true }), true;
@@ -235,7 +271,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
   }
 
   const stats = () => ({ open: isOpen(), accounts: accts.size, bots: bots.size, sessions: sess.size });
-  return { handle, issue, isOpen, stats, sweep, close: () => clearInterval(timer), _: { bots, accts, sess, links, idHash, botAuth, ONLINE_MS, BEAT_NEXT } };
+  return { handle, issue, isOpen, stats, sweep, close: () => clearInterval(timer), _: { bots, accts, sess, links, idHash, botAuth, ONLINE_MS, BEAT_NEXT, ctl, audits } };
 }
 
 module.exports = { createDash, COOKIE };

@@ -6,6 +6,14 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.40.0 - User dashboard, phase 2 (control channel)
+- dashctl.js (createCtl, used by dash.js): POST /api/bot/poll (long poll, DASH_HOLD_MS default 25 s; tells idle bots to wait 30 s, a bot being watched polls at once), POST /api/bot/result, signed commands (Ed25519, key from DASH_SIGN_KEY or made from SITE_SECRET; payload {b bot, s seq, i id, t type, a args, x expiry 2 min}; seq only grows). Types: status, restart (confirm), update (apply needs confirm), settings (cleanSettings whitelist: mode, prefix, lang, autoupdate, anticall, linkpreview) and signin.code (made by the site for number+code sign-in, not by an account).
+- Web API: GET /api/dash/bot/:id (also marks the bot "watched"), POST /api/dash/cmd, POST /api/dash/pause, POST /api/dash/code-send (same answer for any number, 3 codes/hour/number), POST /api/dash/code-verify (5 tries, 10 min, once).
+- Kill switches: per bot "pause" (site), `.dashboard remote off` (bot), DASHBOARD_CONTROL=off (whole site). Codes still arrive when control is off.
+- Audit: last 100 entries per account, file au_<accountId>.json / KV da:au:. Holds type, device, status, short note; never settings values or codes.
+- Bot side: core/dashlink.js poll loop + core/dashcmd.js (see the bot PROJECT_GUIDE). New remote settings need BOTH cleanSettings here and the handler in the bot.
+- Not built yet (phases 3-5): groups, modules, owner pages, group admins, keys, backups, plugins, more sign-in methods. Privacy page wording still needs the owner's OK.
+
 ## v3.39.0 - User dashboard, phase 1 (/dashboard)
 - dash.js (createDash) holds accounts, bot records, browser sessions and one-time sign-in links. Route hook in server.js for /api/dash/*, /api/bot/heartbeat, /api/bot/dash/*. Page: public/new-dashboard.html + dashboard.js + dashboard.css (text-only DOM, no inline style/script because of the CSP).
 - Trust root = pairing. /api/session/:id issues a bot key in header X-TFX-Bot-Key (botId.key). Site stores only sha256 of the key and an HMAC of the number. Bot sends Authorization: Bearer botId.key.

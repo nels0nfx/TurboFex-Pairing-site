@@ -257,6 +257,7 @@ test('the page: served at /dashboard, listed in the menu, no inline script or st
     assert.ok(/default-src 'self'/.test(r.headers.get('content-security-policy')));
     const js = fs.readFileSync(path.join(PUB, 'dashboard.js'), 'utf8');
     assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|localStorage/.test(js), 'the page only writes text');
+    assert.ok(/Array\.isArray\(c\)/.test(js), 'el() accepts a list of children (the Account tab passes lists)');
     assert.ok(/history\.replaceState/.test(js), 'the token is removed from the address bar');
     assert.ok(!/\bstyle\b/.test(js), 'no inline style (the site blocks it)');
     assert.strictEqual((await fetch(`${s.base}/dashboard.js`)).status, 200);

@@ -30,3 +30,13 @@
 #dash .dh-list b { color: var(--t); font-weight: 500; }
 #dash .dh-small { font-size: 12.5px; color: var(--m); margin: 10px 0 0; }
 #dash .dh-a { display: inline-flex; align-items: center; }
+
+/* Phase 2 (v3.40.0): one bot, forms, number sign-in */
+#dash .dh-field { margin: 12px 0 0; }
+#dash .dh-field label { display: block; font-size: 12.5px; color: var(--d); margin: 0 0 6px; }
+#dash .dh-field small { display: block; font-size: 12px; color: var(--m); margin-top: 6px; }
+#dash .dh-input { width: 100%; box-sizing: border-box; height: 44px; border-radius: var(--rc); border: 1px solid var(--line2); background: var(--s2); color: var(--t); font-size: 15px; padding: 0 12px; font-family: inherit; }
+#dash .dh-input:focus-visible { outline: 2px solid rgb(var(--acc) / .7); outline-offset: 1px; }
+#dash .dh-step2 { display: none; margin-top: 12px; }
+#dash .dh-step2.show { display: block; }
+#dash .dh-btns.top { margin: 0 0 14px; }

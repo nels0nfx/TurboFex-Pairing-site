@@ -507,7 +507,7 @@ const store = makeStore({
     }
 
     // the user dashboard: bots report in here, owners sign in and manage their bots (see dash.js)
-    if ((p.startsWith('/api/dash/') || p === '/api/bot/heartbeat' || p.startsWith('/api/bot/dash/')) && await dash.handle(req, res, p, { ip, send, readBody, limited, publicUrl: () => publicUrl(req), secure: /^https:/.test(publicUrl(req)), jobBot: (jid) => { const j = jobs.get(jid); return j && j.botId && j.online ? j.botId : null; } })) return;
+    if ((p.startsWith('/api/dash/') || p === '/api/bot/heartbeat' || p === '/api/bot/poll' || p === '/api/bot/result' || p.startsWith('/api/bot/dash/')) && await dash.handle(req, res, p, { ip, send, readBody, limited, publicUrl: () => publicUrl(req), secure: /^https:/.test(publicUrl(req)), jobBot: (jid) => { const j = jobs.get(jid); return j && j.botId && j.online ? j.botId : null; } })) return;
 
     if (nextUi.serve(req, res, p)) return;
 
