@@ -219,3 +219,29 @@ test('the group page script is served, built from text only, and listed in the p
     assert.ok(js.includes('manifest'));
   } finally { s.close(); }
 });
+
+test('a bot in 200 groups with a big manifest can report them (answer well over 8 KB)', async () => {
+  const { s, key, cookie, botId } = await setup();
+  try {
+    const list = Array.from({ length: 200 }, (_, i) => ({ h: crypto.createHash('sha256').update('g' + i).digest('hex').slice(0, 16), name: 'Group number ' + i + ' ' + 'x'.repeat(60), size: i }));
+    await post(s, cookie, '/api/dash/groups', { botId });
+    await botRound(s, key, () => ({ ok: true, data: { on: true, manifest: MANIFEST, list } }));
+    const v = (await get(s, cookie, `/api/dash/groups/${botId}`)).json;
+    assert.strictEqual(v.list.length, 200);
+  } finally { s.close(); }
+});
+
+test('long rules text (2000 characters) can be saved when the manifest allows it', async () => {
+  const man = JSON.parse(JSON.stringify(MANIFEST)); man.modules[1].fields.push({ key: 'rules', type: 'text', label: 'Rules', max: 2000 });
+  const state = { values: { ...VALUES, rules: '' } };
+  const { s, key, cookie, botId } = await setup();
+  try {
+    const ans = (p) => p.t === 'groups' ? { ok: true, data: { on: true, manifest: man, list: LIST } } : standard(state)(p);
+    await post(s, cookie, '/api/dash/groups', { botId }); await botRound(s, key, ans);
+    await post(s, cookie, '/api/dash/group-get', { botId, h: H }); await botRound(s, key, ans);
+    assert.strictEqual((await post(s, cookie, '/api/dash/group-set', { botId, h: H, set: { rules: 'r'.repeat(2000) } })).status, 200);
+    assert.strictEqual((await post(s, cookie, '/api/dash/group-set', { botId, h: H, set: { rules: 'r'.repeat(2001) } })).status, 400);
+    const seen = await botRound(s, key, ans);
+    assert.strictEqual(seen[0].a.set.rules.length, 2000);
+  } finally { s.close(); }
+});

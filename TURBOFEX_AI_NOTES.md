@@ -6,6 +6,10 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.42.0 - User dashboard, phase 4a (more group modules)
+- Modules come from the bot manifest (bot v2.2.3); the site only needed: result body limit 8 KB -> 256 KB for /api/bot/result (a 200-group list is ~25 KB), text field max up to 5000, up to 20 keys per save.
+- Phase 4b (not built, waiting for the owner's choice): moderation log + insights, owner pages (profile, status automation, messages), broadcast / AI keys / reset.
+
 ## v3.41.0 - User dashboard, phase 3 (groups)
 - `dashgroups.js` (site): per-bot in-memory snapshots (list, manifest, per-group values, last save result); never written to disk. `cleanManifest` rebuilds the bot's manifest from allowed shapes only; `cleanValue` checks every value against it. Routes in dash.js: `GET /api/dash/groups/<bot>[/<handle>]`, `POST /api/dash/groups`, `/group-get`, `/group-set`. Reads are not audited; `group.set` is (note = group name + keys).
 - Needs bot >= 2.2.2 (`verNum` in dashctl.js, 2002002). The site knows only an opaque 16-hex handle + name + size; the bot (core/dashgroups.js) holds the real ids and is the real validator.

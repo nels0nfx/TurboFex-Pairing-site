@@ -190,7 +190,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       if (limited('dashbot', ip, 600, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const auth = req.headers.authorization;
       if (p === '/api/bot/poll' || p === '/api/bot/result') {
-        const b = await json(8192); if (b === null) return send(res, 400, { error: 'Bad request.' }), true;
+        const b = await json(p === '/api/bot/result' ? 262144 : 8192); if (b === null) return send(res, 400, { error: 'Bad request.' }), true;
         const r = p === '/api/bot/poll' ? await ctl.poll(auth, b, { onClose: (fn) => req.on('close', fn) }) : ctl.result(auth, b);
         return send(res, r.status, r.json || { error: r.error, ...(r.retry ? { retry: r.retry } : {}) }), true;
       }

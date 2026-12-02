@@ -23,7 +23,7 @@ function cleanManifest(m) {
       if (f.hint) o.hint = txt(f.hint, 140);
       if (f.type === 'select') { o.options = (Array.isArray(f.options) ? f.options : []).filter((s) => typeof s === 'string' && /^[a-z]{1,12}$/.test(s)).slice(0, 6); if (o.options.length < 2) continue; }
       if (f.type === 'number') { if (!Number.isInteger(f.min) || !Number.isInteger(f.max) || f.min >= f.max || Math.abs(f.max) > 1e6 || Math.abs(f.min) > 1e6) continue; o.min = f.min; o.max = f.max; o.unit = txt(f.unit, 16); }
-      if (f.type === 'text') { if (!Number.isInteger(f.max) || f.max < 1 || f.max > 1000) continue; o.max = f.max; if (f.preview === 'welcome' || f.preview === 'goodbye') o.preview = f.preview; }
+      if (f.type === 'text') { if (!Number.isInteger(f.max) || f.max < 1 || f.max > 5000) continue; o.max = f.max; if (f.preview === 'welcome' || f.preview === 'goodbye') o.preview = f.preview; }
       if (f.type === 'words') { if (!Number.isInteger(f.max) || f.max < 1 || f.max > 100 || !Number.isInteger(f.itemMin) || !Number.isInteger(f.itemMax) || f.itemMin < 1 || f.itemMax > 60) continue; o.max = f.max; o.itemMin = f.itemMin; o.itemMax = f.itemMax; }
       if (!o.label) continue;
       fields.push(o);
@@ -109,7 +109,7 @@ function createGroups(h) {
     if (!reH.test(String(hd)) || !s.manifest) return { status: 400, error: 'Open the group again first.' };
     if (!values || typeof values !== 'object' || Array.isArray(values)) return { status: 400, error: 'Nothing to save.' };
     const fm = fieldMap(s.manifest), keys = Object.keys(values), clean = {};
-    if (!keys.length || keys.length > 12) return { status: 400, error: 'Nothing to save.' };
+    if (!keys.length || keys.length > 20) return { status: 400, error: 'Nothing to save.' };
     for (const k of keys) { const f = Object.prototype.hasOwnProperty.call(fm, k) ? fm[k] : null; const v = f ? cleanValue(f, values[k]) : undefined; if (v === undefined) return { status: 400, error: 'One of the values is not allowed. Nothing was saved.' }; clean[k] = v; }
     const g = s.groups.get(hd), name = g ? g.name : '';
     const r = h.sendWrite(rec, acct, dev, 'group.set', { h: hd, set: clean }, `${name || 'a group'}: ${Object.keys(clean).join(', ')}`.slice(0, 120));
