@@ -6,6 +6,12 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.41.0 - User dashboard, phase 3 (groups)
+- `dashgroups.js` (site): per-bot in-memory snapshots (list, manifest, per-group values, last save result); never written to disk. `cleanManifest` rebuilds the bot's manifest from allowed shapes only; `cleanValue` checks every value against it. Routes in dash.js: `GET /api/dash/groups/<bot>[/<handle>]`, `POST /api/dash/groups`, `/group-get`, `/group-set`. Reads are not audited; `group.set` is (note = group name + keys).
+- Needs bot >= 2.2.2 (`verNum` in dashctl.js, 2002002). The site knows only an opaque 16-hex handle + name + size; the bot (core/dashgroups.js) holds the real ids and is the real validator.
+- Front end: `public/dashboard-groups.js` (loaded before dashboard.js; text-only DOM, form built from the manifest, Save bar, preview). To add a setting: add it to the bot's MANIFEST only.
+- Tests: test/dashgroups.test.js (10 tests, fake bot checks signatures).
+
 ## v3.40.0 - User dashboard, phase 2 (control channel)
 - dashctl.js (createCtl, used by dash.js): POST /api/bot/poll (long poll, DASH_HOLD_MS default 25 s; tells idle bots to wait 30 s, a bot being watched polls at once), POST /api/bot/result, signed commands (Ed25519, key from DASH_SIGN_KEY or made from SITE_SECRET; payload {b bot, s seq, i id, t type, a args, x expiry 2 min}; seq only grows). Types: status, restart (confirm), update (apply needs confirm), settings (cleanSettings whitelist: mode, prefix, lang, autoupdate, anticall, linkpreview) and signin.code (made by the site for number+code sign-in, not by an account).
 - Web API: GET /api/dash/bot/:id (also marks the bot "watched"), POST /api/dash/cmd, POST /api/dash/pause, POST /api/dash/code-send (same answer for any number, 3 codes/hour/number), POST /api/dash/code-verify (5 tries, 10 min, once).

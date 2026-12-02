@@ -1,0 +1,198 @@
+/* Dashboard, group pages (v3.41.0). Loaded before dashboard.js, which passes in its helpers (el, api, msg, ago, head, show).
+   The form is built from the manifest the bot sends: the page knows no setting by name, so a new setting in the bot appears here by itself.
+   Everything is put on the page as text. The page only ever knows a group's name, size and an opaque handle. */
+(function () {
+  'use strict';
+  var DEFAULTS = { welcome: '👋 Welcome @user to *{group}*!\n👥 You are member #{count}.', goodbye: '🚪 @user has left *{group}*. Goodbye! 👋' };
+  var OPT = { off: 'Off', delete: 'Delete the message', warn: 'Warn the person', kick: 'Remove the person', lock: 'Lock the group' };
+
+  function create(c) {
+    var el = c.el, api = c.api, st = null;   // st: { botId, snap, hd, mod, draft, note, busy, asking, lastGet }
+
+    function ready() { return st && st.snap; }
+    function manifest() { return st && st.snap && st.snap.manifest; }
+    function cur() { var g = st && st.snap && st.snap.group; return g || null; }
+    function dirtyKeys() {
+      var g = cur(), out = [];
+      if (!g) return out;
+      Object.keys(st.draft).forEach(function (k) { if (JSON.stringify(st.draft[k]) !== JSON.stringify(g.values[k])) out.push(k); });
+      return out;
+    }
+    function fieldOf(key) { var f = null; (manifest() ? manifest().modules : []).forEach(function (m) { m.fields.forEach(function (x) { if (x.key === key) f = x; }); }); return f; }
+    function value(f) { var g = cur(), v = st.draft[f.key] !== undefined ? st.draft[f.key] : (g && g.values[f.key]); return v === undefined ? (f.type === 'toggle' ? false : f.type === 'words' ? [] : f.type === 'number' ? f.min : f.type === 'select' ? f.options[0] : '') : v; }
+
+    // ---------- loading ----------
+    function load() {
+      if (!st) return Promise.resolve();
+      return api('/api/dash/groups/' + st.botId + (st.hd ? '/' + st.hd : '')).then(function (r) {
+        if (!st) return;
+        if (r.status === 401) return c.signedOut();
+        if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
+        st.snap = r.json; settleSave(); c.redraw();
+      }).catch(function () { if (st) { st.note = c.msg('Could not reach the site. Retrying…', true); c.redraw(); } });
+    }
+    function ask(hd) {
+      if (!st) return;
+      st.asking = Date.now();
+      var p = hd ? api('/api/dash/group-get', { botId: st.botId, h: hd }) : api('/api/dash/groups', { botId: st.botId });
+      return p.then(function (r) {
+        if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not ask the bot.', true); c.redraw(); }
+      }).catch(function () {});
+    }
+    function settleSave() {
+      if (!st.saving) return;
+      var s = st.snap.set;
+      if (!s || s.id !== st.saving) return;
+      if (s.st === 'done') { st.note = c.msg('Saved. The bot has applied it.'); st.draft = {}; st.saving = null; }
+      else if (s.st === 'failed') { st.note = c.msg((s.note || 'The bot did not save it.') + ' Nothing was changed.', true); st.saving = null; }
+    }
+    function open(botId) { st = { botId: botId, snap: null, hd: null, mod: 'overview', draft: {}, note: c.msg('Asking the bot for its groups…') }; c.redraw(); ask(); load(); }
+    function close() { st = null; }
+    function tick() {   // called every few seconds while the page is open
+      if (!st) return;
+      var a = document.activeElement, typing = a && c.box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT');
+      if (st.hd && !st.saving && Date.now() - (st.asking || 0) > 12000) ask(st.hd);   // picks up changes made in WhatsApp
+      if (typing) return;
+      return load();
+    }
+
+    // ---------- pieces ----------
+    function control(f) {
+      var v = value(f), can = st.snap.supported && st.snap.online && st.snap.control && !st.snap.paused && st.snap.remote && !st.saving;
+      var dis = can ? null : 'disabled';
+      if (f.type === 'toggle') {
+        var b = el('button', { class: 'dh-switch' + (v ? ' on' : ''), type: 'button', role: 'switch', 'aria-checked': v ? 'true' : 'false', 'aria-label': f.label, disabled: dis });
+        b.addEventListener('click', function () { st.draft[f.key] = !value(f); c.redraw(); });
+        return b;
+      }
+      if (f.type === 'select') {
+        var s = el('select', { class: 'dh-input', 'aria-label': f.label, disabled: dis });
+        f.options.forEach(function (o) { var op = el('option', { value: o, text: OPT[o] || o }); if (o === v) op.selected = true; s.appendChild(op); });
+        s.addEventListener('change', function () { st.draft[f.key] = s.value; c.redraw(); });
+        return s;
+      }
+      if (f.type === 'number') {
+        var n = el('input', { class: 'dh-input', type: 'number', min: String(f.min), max: String(f.max), step: '1', value: String(v), 'aria-label': f.label, disabled: dis });
+        n.addEventListener('input', function () { var x = n.value === '' ? NaN : Number(n.value); st.draft[f.key] = Number.isInteger(x) ? x : v; markBar(); });
+        n.addEventListener('change', function () { c.redraw(); });
+        return n;
+      }
+      if (f.type === 'text') {
+        var t = el('textarea', { class: 'dh-input dh-area', rows: '4', maxlength: String(f.max), 'aria-label': f.label, disabled: dis }); t.value = String(v);
+        t.addEventListener('input', function () { st.draft[f.key] = t.value; markBar(); var p = document.getElementById('dh-pv-' + f.key); if (p) p.textContent = preview(f, t.value); });
+        return t;
+      }
+      var w = el('textarea', { class: 'dh-input dh-area', rows: '6', 'aria-label': f.label, placeholder: 'One word or phrase per line', disabled: dis }); w.value = (v || []).join('\n');
+      w.addEventListener('input', function () { st.draft[f.key] = w.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); markBar(); });
+      return w;
+    }
+    function preview(f, text) {
+      var g = cur() || {}, t = String(text || '').trim() || DEFAULTS[f.preview] || '';
+      return t.replace(/@user/g, '@Ada').replace(/\{group\}/g, g.name || 'Your group').replace(/\{count\}/g, String((g.size || 0) + 1));
+    }
+    function fieldRow(f) {
+      var row = el('div', { class: 'dh-field dh-frow' + (f.type === 'toggle' ? ' tog' : '') });
+      if (f.type === 'toggle') { row.appendChild(el('div', null, el('label', { text: f.label }), f.hint ? el('small', { text: f.hint }) : null)); row.appendChild(control(f)); return row; }
+      row.appendChild(el('label', { text: f.label + (f.unit ? ' (' + f.unit + ')' : '') }));
+      row.appendChild(control(f));
+      if (f.type === 'number') row.appendChild(el('small', { text: f.min + ' to ' + f.max }));
+      if (f.type === 'words') row.appendChild(el('small', { text: 'Up to ' + f.max + ' entries, ' + f.itemMin + ' to ' + f.itemMax + ' letters each.' }));
+      if (f.hint) row.appendChild(el('small', { text: f.hint }));
+      if (f.preview) row.appendChild(el('div', { class: 'dh-pv' }, el('span', { text: 'Preview' }), el('p', { id: 'dh-pv-' + f.key, text: preview(f, value(f)) })));
+      return row;
+    }
+    function markBar() { var n = dirtyKeys().length, b = document.getElementById('dh-bar'); if (b) b.className = 'dh-bar' + (n ? ' show' : ''); var t = document.getElementById('dh-bar-t'); if (t) t.textContent = n ? 'You have unsaved changes (' + n + ').' : ''; }
+    // the same rules the site and the bot check, so a mistake is explained before anything is sent
+    function problem(set) {
+      var keys = Object.keys(set), i, f, v, j;
+      for (i = 0; i < keys.length; i++) {
+        f = fieldOf(keys[i]); v = set[keys[i]]; if (!f) continue;
+        if (f.type === 'number' && !(Number.isInteger(v) && v >= f.min && v <= f.max)) return f.label + ' must be a whole number from ' + f.min + ' to ' + f.max + '.';
+        if (f.type === 'text' && String(v).length > f.max) return f.label + ' is too long (at most ' + f.max + ' characters).';
+        if (f.type === 'words') {
+          if (v.length > f.max) return f.label + ' can have at most ' + f.max + ' entries.';
+          for (j = 0; j < v.length; j++) if (v[j].length < f.itemMin || v[j].length > f.itemMax) return 'Each entry in "' + f.label + '" must be ' + f.itemMin + ' to ' + f.itemMax + ' letters. Check "' + v[j].slice(0, 20) + '".';
+        }
+      }
+      return '';
+    }
+    function saveBar() {
+      var n = dirtyKeys().length;
+      var save = el('button', { class: 'dh-btn main', type: 'button', text: st.saving ? 'Saving…' : 'Save changes', disabled: st.saving ? 'disabled' : null });
+      save.addEventListener('click', function () {
+        var set = {}; dirtyKeys().forEach(function (k) { set[k] = st.draft[k]; });
+        if (!Object.keys(set).length) return;
+        var why = problem(set);
+        if (why) { st.note = c.msg(why, true); return c.redraw(); }
+        st.note = c.msg('Sent. The bot is saving it… this can take a few seconds.');
+        api('/api/dash/group-set', { botId: st.botId, h: st.hd, set: set }).then(function (r) {
+          if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not save.', true); return c.redraw(); }
+          st.saving = r.json.id; c.redraw(); load();
+        }).catch(function () { st.note = c.msg('Could not reach the site. Try again.', true); c.redraw(); });
+      });
+      var undo = el('button', { class: 'dh-btn', type: 'button', text: 'Discard', onclick: function () { st.draft = {}; st.note = null; c.redraw(); } });
+      return el('div', { class: 'dh-bar' + (n ? ' show' : ''), id: 'dh-bar', role: 'region', 'aria-label': 'Unsaved changes' }, el('span', { id: 'dh-bar-t', text: n ? 'You have unsaved changes (' + n + ').' : '' }), el('div', { class: 'dh-btns' }, undo, save));
+    }
+    function overview() {
+      var g = cur(), m = manifest();
+      var out = [el('div', { class: 'dh-facts' }, c.fact('Members', String(g.size)), c.fact('Bot is admin', g.botAdmin ? 'Yes' : 'No'), c.fact('Last read', c.ago(g.at, st.snap.now)))];
+      if (!g.botAdmin) out.push(c.msg('The bot is not an admin here. It can still send messages, but it cannot delete messages or remove people until it is made an admin.', true));
+      var on = [];
+      m.modules.forEach(function (mod) { mod.fields.forEach(function (f) { var v = g.values[f.key]; if ((f.type === 'select' && v && v !== 'off') || (f.type === 'toggle' && v === true)) on.push(mod.title + ': ' + f.label + (f.type === 'select' ? ' – ' + (OPT[v] || v) : '')); }); });
+      out.push(el('h3', { class: 'dh-h3', text: 'Switched on' }));
+      out.push(on.length ? el('ul', { class: 'dh-list' }, on.map(function (x) { return el('li', null, el('span', { text: x })); })) : el('p', { text: 'Nothing is switched on in this group yet. Pick a module on the left.' }));
+      return out;
+    }
+
+    // ---------- the two screens ----------
+    function picker() {
+      var s = st.snap, out = [];
+      if (!s) return [st.note || c.msg('Loading…')];
+      if (!s.supported) return [c.msg('Update the bot to version 2.2.2 or newer to manage groups here. It is on ' + (s.version || 'an unknown version') + ' now.', true)];
+      if (!s.at) out.push(c.msg('Asking the bot for its groups… this can take up to a minute.'));
+      else if (!s.on) out.push(c.msg('The bot owner has hidden groups from the dashboard. In WhatsApp, send ".dashboard groups on" to show them.', true));
+      else if (!s.list.length) out.push(c.msg('The bot is not in any group that can be shown here.'));
+      if (st.note) out.push(st.note);
+      var head = el('div', { class: 'dh-row' }, el('div', null, el('h2', { text: 'Your groups' }), el('p', { text: s.at ? 'List taken ' + c.ago(s.at, s.now) + '. WhatsApp can be slow to list groups.' : '' })),
+        el('button', { class: 'dh-btn', type: 'button', text: 'Refresh', onclick: function () { st.note = null; ask(); } }));
+      var card = el('div', { class: 'dh-card' }, head);
+      (s.list || []).forEach(function (g) {
+        card.appendChild(el('button', { class: 'dh-gitem', type: 'button', onclick: function () { st.hd = g.h; st.mod = 'overview'; st.draft = {}; st.note = null; st.snap.group = null; c.redraw(); ask(g.h); load(); } },
+          el('span', { class: 'dh-gname', text: g.name }), el('span', { class: 'dh-gsize', text: g.size + ' members' })));
+      });
+      out.push(card);
+      return out;
+    }
+    function groupPage() {
+      var s = st.snap, g = cur(), m = manifest(), out = [];
+      var listed = (s.list || []).filter(function (x) { return x.h === st.hd; })[0];
+      out.push(el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: '← All groups', onclick: function () { if (dirtyKeys().length && !window.confirm('Leave without saving your changes?')) return; st.hd = null; st.draft = {}; st.note = null; c.redraw(); load(); } })));
+      if (!s.online) out.push(c.msg('The bot is offline, so changes are not possible. This page updates by itself when it is back.', true));
+      else if (!s.control || s.paused || !s.remote) out.push(c.msg('Remote control is off for this bot, so changes are not possible.', true));
+      if (st.note) out.push(st.note);
+      if (!g || !m) { out.push(c.msg('Reading ' + (listed ? listed.name : 'the group') + ' from the bot…')); return out; }
+      var side = el('div', { class: 'dh-side', role: 'tablist' });
+      m.modules.forEach(function (mod) {
+        var b = el('button', { class: 'dh-sidebtn', type: 'button', role: 'tab', 'aria-selected': st.mod === mod.id ? 'true' : 'false', text: mod.title });
+        b.addEventListener('click', function () { st.mod = mod.id; c.redraw(); });
+        side.appendChild(b);
+      });
+      var mod = m.modules.filter(function (x) { return x.id === st.mod; })[0] || m.modules[0];
+      var body = el('div', { class: 'dh-card dh-main' }, el('h2', { text: mod.id === 'overview' ? g.name : mod.title }), el('p', { text: mod.about }));
+      if (mod.id === 'overview') overview().forEach(function (n) { body.appendChild(n); });
+      else mod.fields.forEach(function (f) { body.appendChild(fieldRow(f)); });
+      out.push(el('div', { class: 'dh-groupwrap' }, side, body));
+      out.push(el('p', { class: 'dh-small', text: 'Read ' + c.ago(g.at, s.now) + '. A change made in WhatsApp shows here within a few seconds.' }));
+      out.push(saveBar());
+      return out;
+    }
+    function render() {
+      if (!st) return [];
+      var back = el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: '← Back to the bot', onclick: c.back }));
+      if (st.hd && st.snap && st.snap.supported) return groupPage();
+      return [back].concat(picker());
+    }
+    return { open: open, close: close, tick: tick, render: render, active: function () { return !!st; }, _: function () { return st; } };
+  }
+  window.TFGroups = { create: create };
+})();

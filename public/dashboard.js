@@ -5,6 +5,7 @@
   'use strict';
   var box = document.getElementById('dash'), title = document.getElementById('dh-title'), lead = document.getElementById('dh-lead');
   var tab = 'bots', data = null, timer = null, notice = null;
+  var G = null;   // group pages (dashboard-groups.js)
   var view = 'list', botId = null, bd = null, draft = {}, waitId = null, botMsg = null, busy = false;
 
   function el(tag, attrs) {
@@ -161,7 +162,16 @@
   var LANG = { auto: 'Automatic', en: 'English', fr: 'French', es: 'Spanish', pt: 'Portuguese', ar: 'Arabic', id: 'Indonesian' };
   function when(t) { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function openBot(id) { view = 'bot'; botId = id; bd = null; draft = {}; waitId = null; botMsg = null; head('Manage bot', 'Loading…'); show(msg('Loading…')); loadBot(); }
-  function backToList() { view = 'list'; botId = null; bd = null; load(); }
+  function openGroups() {
+    if (!G) G = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, back: function () { G.close(); view = 'bot'; loadBot(); }, signedOut: function () { G.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    view = 'groups'; G.open(botId); renderGroups();
+  }
+  function renderGroups() {
+    if (view !== 'groups' || !G) return;
+    head('Groups', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage groups');
+    show.apply(null, G.render());
+  }
+  function backToList() { if (G) G.close(); view = 'list'; botId = null; bd = null; load(); }
   function resultText(c) {
     var r = c.res || {};
     if (c.type === 'update' && r.state === 'uptodate') return 'You are up to date' + (r.current ? ' (v' + r.current + ').' : '.');
@@ -251,6 +261,9 @@
     } })));
     parts.push(form);
 
+    parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Groups' }), el('p', { text: 'Manage the welcome message, link and word filters and spam protection for each group the bot is in. Only group names are shown here, never members.' }),
+      el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Manage groups', disabled: b.online ? null : 'disabled', onclick: openGroups }))));
+
     parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Restart' }), el('p', { text: 'Restarts the bot. It is back in about a minute and tells you in WhatsApp.' }),
       el('div', { class: 'dh-btns' }, can ? sure('Restart bot', 'Tap again to restart', 'bad', function () { send('restart', {}, true); }) : el('button', { class: 'dh-btn bad', type: 'button', text: 'Restart bot', disabled: 'disabled' }))));
 
@@ -276,6 +289,7 @@
   function render() {
     if (!data || !data.signedIn) return viewSignedOut();
     if (view === 'bot') return renderBot();
+    if (view === 'groups') return renderGroups();
     head('My bots', 'Signed in as ' + (data.account.methods[0] ? data.account.methods[0].label : 'you') + '.');
     var parts = [notice, tabs()].concat(tab === 'account' ? viewAccount() : viewBots());
     show.apply(null, parts);
@@ -301,6 +315,7 @@
   }
   timer = setInterval(function () {
     if (document.hidden || !data || !data.signedIn) return;
+    if (view === 'groups' && G) { G.tick(); return; }
     if (view === 'bot') { var a = document.activeElement; if (a && box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT')) return; loadBot(); return; }
     if (tab === 'bots') api('/api/dash/me').then(function (r) { if (r.ok && r.json.signedIn) { data = r.json; render(); } }).catch(function () {});
   }, 4000);

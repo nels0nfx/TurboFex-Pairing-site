@@ -1,0 +1,221 @@
+// v3.41.0: the dashboard group pages (dashgroups.js, public/dashboard-groups.js).
+const test = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createApp } = require('../server');
+const { cleanManifest, cleanValue } = require('../dashgroups');
+
+const CREDS = { registered: true, me: { id: '2348012345678:5@s.whatsapp.net' }, noiseKey: { private: 'x' } };
+const OTHER = { registered: true, me: { id: '27821234567:1@s.whatsapp.net' } };
+const CSRF = { 'X-Requested-With': 'tfx' };
+const fakeEngine = () => ({ start() { return { cancel() {} }; } });
+async function boot(env = {}) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'grp-test-'));
+  const app = createApp({ engine: fakeEngine(), dataDir, env: { DASHBOARD: 'on', PAIR_LIMIT: '50', SITE_SECRET: 'test-secret', PUBLIC_URL: 'https://tfx.test', DASH_HOLD_MS: '100', ...env } });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+  return { app, dataDir, base: `http://127.0.0.1:${app.server.address().port}`, close: () => app.close() };
+}
+const postJ = (url, body, headers = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body || {}) });
+const auth = (k) => ({ Authorization: 'Bearer ' + k });
+async function newBot(s, creds = CREDS) { const id = s.app.store.put(creds); return (await fetch(`${s.base}/api/session/${id}`)).headers.get('x-tfx-bot-key'); }
+const STATUS = (v = '2.2.2') => ({ v, up: 100, plat: 'linux', mode: 'private', mem: 80, node: 'v22.1.0', remote: true, cfg: { mode: 'private', prefix: '.', lang: 'en', autoupdate: true, anticall: 'off', linkpreview: true } });
+const poll = async (s, key, body) => (await postJ(`${s.base}/api/bot/poll`, body || STATUS(), auth(key))).json();
+async function login(s, key) {
+  const l = await (await postJ(`${s.base}/api/bot/dash/link`, {}, auth(key))).json();
+  const r = await postJ(`${s.base}/api/dash/redeem`, { token: /#in=(.+)$/.exec(l.url)[1] }, CSRF);
+  return r.headers.get('set-cookie').split(';')[0];
+}
+const get = async (s, cookie, p) => { const r = await fetch(s.base + p, { headers: { Cookie: cookie } }); return { status: r.status, json: await r.json() }; };
+const post = (s, cookie, p, body) => postJ(s.base + p, body, { ...CSRF, Cookie: cookie });
+async function setup(env, version) {
+  const s = await boot(env), key = await newBot(s), cookie = await login(s, key);
+  await poll(s, key, STATUS(version));
+  const botId = (await get(s, cookie, '/api/dash/me')).json.bots[0].id;
+  return { s, key, cookie, botId };
+}
+
+const MANIFEST = { v: 1, modules: [
+  { id: 'overview', title: 'Overview', about: 'At a glance', fields: [] },
+  { id: 'filters', title: 'Filters', about: 'x', fields: [
+    { key: 'antilinkMode', type: 'select', label: 'Links', options: ['off', 'delete', 'warn', 'kick'] },
+    { key: 'welcome', type: 'toggle', label: 'Welcome' },
+    { key: 'welcomeText', type: 'text', label: 'Text', max: 100, preview: 'welcome' },
+    { key: 'antispamLimit', type: 'number', label: 'Limit', min: 2, max: 30, unit: 'messages' },
+    { key: 'badWords', type: 'words', label: 'Words', max: 5, itemMin: 2, itemMax: 10 },
+  ] },
+] };
+const LIST = [{ h: '0123456789abcdef', name: 'Family', size: 4 }, { h: 'fedcba9876543210', name: 'Work', size: 9 }];
+const VALUES = { antilinkMode: 'off', welcome: false, welcomeText: '', antispamLimit: 6, badWords: [] };
+
+// a fake bot: takes the commands the site hands out (checking the signature) and answers like the real one
+async function botRound(s, key, answer, version) {
+  const j = await poll(s, key, STATUS(version));
+  const pub = crypto.createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(j.pub, 'base64')]), format: 'der', type: 'spki' });
+  const seen = [];
+  for (const c of j.cmds) {
+    assert.ok(crypto.verify(null, Buffer.from(c.p), pub, Buffer.from(c.s, 'base64')), 'signed');
+    const p = JSON.parse(c.p); seen.push(p);
+    const out = answer(p);
+    await postJ(`${s.base}/api/bot/result`, { id: p.i, ...out }, auth(key));
+  }
+  return seen;
+}
+const standard = (state) => (p) => {
+  if (p.t === 'groups') return { ok: true, data: { on: true, manifest: MANIFEST, list: LIST, at: 1 } };
+  if (p.t === 'group.get') return { ok: true, data: { h: p.a.h, name: 'Family', size: 4, botAdmin: true, values: state.values } };
+  if (p.t === 'group.set') { Object.assign(state.values, p.a.set); return { ok: true, data: { h: p.a.h, applied: Object.keys(p.a.set), values: state.values } }; }
+  return { ok: false, error: 'unknown' };
+};
+const H = LIST[0].h;
+
+test('the page asks, the bot answers: groups appear with the manifest, only handles and names', async () => {
+  const { s, key, cookie, botId } = await setup();
+  try {
+    assert.strictEqual((await post(s, cookie, '/api/dash/groups', { botId })).status, 200);
+    const seen = await botRound(s, key, standard({ values: { ...VALUES } }));
+    assert.deepStrictEqual(seen.map((x) => x.t), ['groups']);
+    const v = (await get(s, cookie, `/api/dash/groups/${botId}`)).json;
+    assert.strictEqual(v.supported, true);
+    assert.deepStrictEqual(v.list.map((g) => g.name), ['Family', 'Work']);
+    assert.strictEqual(v.manifest.modules.length, 2);
+    assert.ok(v.at > 0);
+    assert.ok(!JSON.stringify(v).includes('@g.us'));
+  } finally { s.close(); }
+});
+
+test('opening a group reads its values; saving sends a signed group.set the bot applies', async () => {
+  const state = { values: { ...VALUES } };
+  const { s, key, cookie, botId } = await setup();
+  try {
+    await post(s, cookie, '/api/dash/groups', { botId }); await botRound(s, key, standard(state));
+    assert.strictEqual((await post(s, cookie, '/api/dash/group-get', { botId, h: H })).status, 200);
+    await botRound(s, key, standard(state));
+    let v = (await get(s, cookie, `/api/dash/groups/${botId}/${H}`)).json;
+    assert.strictEqual(v.group.name, 'Family'); assert.strictEqual(v.group.botAdmin, true); assert.strictEqual(v.group.values.antilinkMode, 'off');
+    const r = await post(s, cookie, '/api/dash/group-set', { botId, h: H, set: { antilinkMode: 'delete', badWords: ['Spam', 'spam'] } });
+    assert.strictEqual(r.status, 200);
+    v = (await get(s, cookie, `/api/dash/groups/${botId}/${H}`)).json;
+    assert.strictEqual(v.set.st, 'sent');
+    const seen = await botRound(s, key, standard(state));
+    assert.strictEqual(seen[0].t, 'group.set'); assert.deepStrictEqual(seen[0].a.set, { antilinkMode: 'delete', badWords: ['spam'] }); assert.strictEqual(seen[0].a.h, H);
+    v = (await get(s, cookie, `/api/dash/groups/${botId}/${H}`)).json;
+    assert.strictEqual(v.set.st, 'done'); assert.strictEqual(v.group.values.antilinkMode, 'delete'); assert.deepStrictEqual(v.group.values.badWords, ['spam']);
+    // a change made in WhatsApp shows on the page after the next read
+    state.values.welcome = true;
+    await new Promise((r) => setTimeout(r, 1600));   // the site does not ask for the same group more than once every 1.5 s
+    await post(s, cookie, '/api/dash/group-get', { botId, h: H }); await botRound(s, key, standard(state));
+    assert.strictEqual((await get(s, cookie, `/api/dash/groups/${botId}/${H}`)).json.group.values.welcome, true);
+  } finally { s.close(); }
+});
+
+test('values the manifest does not allow are refused on the site; nothing is sent', async () => {
+  const state = { values: { ...VALUES } };
+  const { s, key, cookie, botId } = await setup();
+  try {
+    await post(s, cookie, '/api/dash/groups', { botId }); await botRound(s, key, standard(state));
+    const bad = [{ antilinkMode: 'ban' }, { antispamLimit: 99 }, { antispamLimit: '5' }, { antispamLimit: 5.5 }, { welcome: 'yes' }, { welcomeText: 'x'.repeat(101) }, { badWords: ['a'] }, { badWords: ['abcdefghijk'] },
+      { badWords: ['aa', 'bb', 'cc', 'dd', 'ee', 'ff'] }, { rank: true }, { constructor: 1 }, { __proto__: { x: 1 }, nothing: 1 }, {}];
+    for (const set of bad) assert.strictEqual((await post(s, cookie, '/api/dash/group-set', { botId, h: H, set })).status, 400, JSON.stringify(set));
+    assert.strictEqual((await post(s, cookie, '/api/dash/group-set', { botId, h: 'nothex', set: { welcome: true } })).status, 400);
+    assert.strictEqual((await post(s, cookie, '/api/dash/group-set', { botId, h: H, set: [1] })).status, 400);
+    assert.deepStrictEqual(await botRound(s, key, standard(state)), []);
+  } finally { s.close(); }
+});
+
+test('a save is in the audit list with the group name and keys; reads are not', async () => {
+  const state = { values: { ...VALUES } };
+  const { s, key, cookie, botId } = await setup();
+  try {
+    await post(s, cookie, '/api/dash/groups', { botId }); await botRound(s, key, standard(state));
+    await post(s, cookie, '/api/dash/group-get', { botId, h: H }); await botRound(s, key, standard(state));
+    await post(s, cookie, '/api/dash/group-set', { botId, h: H, set: { welcome: true } }); await botRound(s, key, standard(state));
+    const d = (await get(s, cookie, `/api/dash/bot/${botId}`)).json;
+    assert.deepStrictEqual(d.audit.map((e) => e.type), ['group.set']);
+    assert.ok(d.audit[0].note.includes('Family') && d.audit[0].note.includes('welcome'));
+    assert.strictEqual(d.audit[0].st, 'done');
+  } finally { s.close(); }
+});
+
+test('the bot refusing a change shows its reason and keeps the old values', async () => {
+  const state = { values: { ...VALUES } };
+  const { s, key, cookie, botId } = await setup();
+  try {
+    await post(s, cookie, '/api/dash/groups', { botId }); await botRound(s, key, standard(state));
+    await post(s, cookie, '/api/dash/group-get', { botId, h: H }); await botRound(s, key, standard(state));
+    await post(s, cookie, '/api/dash/group-set', { botId, h: H, set: { welcome: true } });
+    await botRound(s, key, () => ({ ok: false, error: 'That group is not available.' }));
+    const v = (await get(s, cookie, `/api/dash/groups/${botId}/${H}`)).json;
+    assert.strictEqual(v.set.st, 'failed'); assert.ok(v.set.note.includes('not available')); assert.strictEqual(v.group.values.welcome, false);
+  } finally { s.close(); }
+});
+
+test('an older bot, a paused bot, a bot that is off and a bot of another account are all refused', async () => {
+  const old = await setup({}, '2.2.1');
+  try {
+    const r = await post(old.s, old.cookie, '/api/dash/groups', { botId: old.botId });
+    assert.strictEqual(r.status, 409); assert.ok((await r.json()).error.includes('2.2.2'));
+    assert.strictEqual((await get(old.s, old.cookie, `/api/dash/groups/${old.botId}`)).json.supported, false);
+  } finally { old.s.close(); }
+  const { s, key, cookie, botId } = await setup();
+  try {
+    await post(s, cookie, '/api/dash/pause', { botId, paused: true });
+    assert.strictEqual((await post(s, cookie, '/api/dash/groups', { botId })).status, 409);
+    assert.strictEqual((await post(s, cookie, '/api/dash/group-set', { botId, h: H, set: { welcome: true } })).status, 400);   // nothing was read yet
+    await post(s, cookie, '/api/dash/pause', { botId, paused: false });
+    const other = await newBot(s, OTHER), cookie2 = await login(s, other); await poll(s, other);
+    assert.strictEqual((await get(s, cookie2, `/api/dash/groups/${botId}`)).status, 404);
+    assert.strictEqual((await post(s, cookie2, '/api/dash/groups', { botId })).status, 404);
+    assert.strictEqual((await get(s, '', `/api/dash/groups/${botId}`)).status, 401);
+    assert.strictEqual((await postJ(`${s.base}/api/dash/groups`, { botId }, { Cookie: cookie })).status, 400);   // no CSRF header
+  } finally { s.close(); }
+});
+
+test('DASHBOARD_CONTROL=off closes group changes too', async () => {
+  const { s, cookie, botId } = await setup({ DASHBOARD_CONTROL: 'off' });
+  try { assert.strictEqual((await post(s, cookie, '/api/dash/groups', { botId })).status, 403); } finally { s.close(); }
+});
+
+test('the manifest from a bot is rebuilt: odd types, keys and sizes are dropped', () => {
+  assert.strictEqual(cleanManifest(null), null);
+  assert.strictEqual(cleanManifest({ v: 2, modules: [] }), null);
+  const m = cleanManifest({ v: 1, modules: [
+    { id: 'Bad Id', title: 'x', fields: [] },
+    { id: 'ok', title: '<img src=x onerror=1>' + 'x'.repeat(100), about: 'a', fields: [
+      { key: 'good', type: 'toggle', label: 'Good', evil: '<script>' },
+      { key: 'bad key', type: 'toggle', label: 'x' }, { key: 'html', type: 'html', label: 'x' }, { key: 'sel', type: 'select', label: 'x', options: ['only'] },
+      { key: 'num', type: 'number', label: 'x', min: 5, max: 2 }, { key: 'big', type: 'text', label: 'x', max: 99999 }, { key: 'nolabel', type: 'toggle', label: '' },
+    ] },
+  ] });
+  assert.strictEqual(m.modules.length, 1);
+  assert.deepStrictEqual(m.modules[0].fields.map((f) => f.key), ['good']);
+  assert.strictEqual(m.modules[0].fields[0].evil, undefined);
+  assert.ok(m.modules[0].title.length <= 40);
+  assert.ok(cleanValue({ type: 'words', max: 2, itemMin: 2, itemMax: 5 }, ['aa', 'bb']).length === 2);
+  assert.strictEqual(cleanValue({ type: 'words', max: 2, itemMin: 2, itemMax: 5 }, ['aa', 'bb', 'cc']), undefined);
+});
+
+test('the bad handles and names from a bot are cleaned', async () => {
+  const { s, key, cookie, botId } = await setup();
+  try {
+    await post(s, cookie, '/api/dash/groups', { botId });
+    await botRound(s, key, () => ({ ok: true, data: { on: true, manifest: MANIFEST, list: [{ h: '120363@g.us', name: 'x', size: 1 }, { h: H, name: 'Fam\u0000ily\n' + 'z'.repeat(200), size: -5 }] } }));
+    const v = (await get(s, cookie, `/api/dash/groups/${botId}`)).json;
+    assert.strictEqual(v.list.length, 1); assert.ok(v.list[0].name.length <= 100 && !/[\u0000\n]/.test(v.list[0].name)); assert.strictEqual(v.list[0].size, 0);
+  } finally { s.close(); }
+});
+
+test('the group page script is served, built from text only, and listed in the page', async () => {
+  const s = await boot();
+  try {
+    const html = await (await fetch(s.base + '/dashboard')).text();
+    assert.ok(html.includes('/dashboard-groups.js') && html.indexOf('/dashboard-groups.js') < html.indexOf('/dashboard.js'));
+    const r = await fetch(s.base + '/dashboard-groups.js'); assert.strictEqual(r.status, 200);
+    const js = await r.text();
+    assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|\.style\./.test(js));
+    assert.ok(!/style=/.test(js));
+    assert.ok(js.includes('manifest'));
+  } finally { s.close(); }
+});

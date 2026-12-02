@@ -11,6 +11,7 @@
 //  - Switches: the owner can pause one bot on the site; the bot's owner can switch remote control off in WhatsApp; the site owner can close it
 //    for everybody with the setting DASHBOARD_CONTROL=off.
 const crypto = require('crypto');
+const { createGroups, GROUP_CMDS } = require('./dashgroups');
 
 const CMD_TTL = 2 * 60 * 1000, HOLD_MS = 25 * 1000, IDLE_GAP = 30, MAX_PER_POLL = 5, AUDIT_KEEP = 100;
 const CODE_TTL = 10 * 60 * 1000, CODE_TRIES = 5, CODES_PER_HOUR = 3;
@@ -76,7 +77,7 @@ function createCtl(h) {
   function auditAdd(c, rec) {
     if (!c.acct) return;
     const a = auditOf(c.acct);
-    a.list.unshift({ id: c.id, t: c.cr, bot: c.bot, l: rec ? rec.l : '', type: c.type, by: c.dev || '', st: c.st, note: '' });
+    a.list.unshift({ id: c.id, t: c.cr, bot: c.bot, l: rec ? rec.l : '', type: c.type, by: c.dev || '', st: c.st, note: c.info || '' });
     a.list.length = Math.min(a.list.length, AUDIT_KEEP);
     save('au', a);
   }
@@ -121,10 +122,10 @@ function createCtl(h) {
     if (keep.length) queue.set(rec.id, keep); else queue.delete(rec.id);
     return out;
   }
-  function enqueue(rec, type, args, acct, dev) {
+  function enqueue(rec, type, args, acct, dev, info) {
     const id = crypto.randomBytes(6).toString('hex'), seq = Math.max((rec.seq || 0) + 1, now());   // always grows, even if the site's saved copy is old
     rec.seq = seq;
-    const c = { id, bot: rec.id, acct: acct || null, type, args: args || {}, st: 'queued', cr: now(), exp: now() + CMD_TTL, seq, dev: dev || '', note: '', res: null };
+    const c = { id, bot: rec.id, acct: acct || null, type, args: args || {}, st: 'queued', cr: now(), exp: now() + CMD_TTL, seq, dev: dev || '', note: '', info: info ? String(info).slice(0, 120) : '', res: null };
     cmds.set(id, c);
     const q = queue.get(rec.id) || []; q.push(c); queue.set(rec.id, q);
     auditAdd(c, rec);
@@ -159,8 +160,9 @@ function createCtl(h) {
     const rec = botAuth(header); if (!rec) return { status: 401, error: 'Unknown bot.' };
     const c = b && typeof b.id === 'string' ? cmds.get(b.id) : null;
     if (!c || c.bot !== rec.id || (c.st !== 'sent' && c.st !== 'queued')) return { status: 404, error: 'Unknown command.' };
-    c.res = cleanData(b.data); c.done = now();
-    const note = b.ok ? '' : String(b.error || 'It did not work.').replace(/[^\x20-\x7e]/g, ' ').slice(0, 120);
+    if (GROUP_CMDS.includes(c.type)) { gr.onResult(rec, c, b); c.res = {}; } else c.res = cleanData(b.data);
+    c.done = now();
+    const note = b.ok ? (c.info || '') : String(b.error || 'It did not work.').replace(/[^\x20-\x7e]/g, ' ').slice(0, 120);
     auditSet(c, b.ok ? 'done' : 'failed', note);
     if (b.ok && c.type === 'settings' && c.args) { rec.cfg = { ...(rec.cfg || {}), ...c.args }; save('bot', rec); }   // the page shows the new values at once; the bot's next report confirms them
     ev('dash.cmd', { type: c.type, ok: !!b.ok, numm: rec.l });
@@ -227,14 +229,43 @@ function createCtl(h) {
     return { status: 200, json: { ok: true, id: c.id } };
   }
 
-  function forget(botId) { queue.delete(botId); const w = waiters.get(botId); if (w) w.finish([]); pollLog.delete(botId); for (const [k, c] of cmds) if (c.bot === botId) cmds.delete(k); }
+  // ---------- group pages (dashgroups.js) ----------
+  const verNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '')); return m ? (+m[1]) * 1e6 + (+m[2]) * 1e3 + (+m[3]) : 0; };
+  function gate(rec) {
+    if (!controlOpen()) return { status: 403, error: 'Remote control is switched off on this site.' };
+    if (rec.paused) return { status: 409, error: 'Remote control is paused for this bot. Switch it on first.' };
+    if (!rec.at || now() - rec.at > ONLINE_MS) return { status: 409, error: 'The bot is offline right now. Try again when it is online.' };
+    if (rec.remote === false) return { status: 409, error: 'Remote control is switched off on the bot. Send the dashboard command in WhatsApp with "remote on".' };
+    if (verNum(rec.v) < 2002002) return { status: 409, error: 'Update the bot to version 2.2.2 or newer to manage groups.' };
+    return null;
+  }
+  const pendingReads = (rec) => [...cmds.values()].filter((c) => c.bot === rec.id && !c.acct && GROUP_CMDS.includes(c.type) && (c.st === 'queued' || c.st === 'sent') && c.exp > now()).length;
+  function sendWrite(rec, acct, dev, type, args, info) {
+    const bad = gate(rec); if (bad) return bad;
+    const t = now(), recent = [...cmds.values()].filter((c) => c.bot === rec.id && c.acct && t - c.cr < 60000).length;
+    if (recent >= 10) return { status: 429, error: 'Too many actions. Wait a minute.' };
+    if (pending(rec).length >= 3) return { status: 429, error: 'Wait for the current actions to finish.' };
+    const c = enqueue(rec, type, args, acct, dev, info);
+    ev('dash.cmd.queued', { type: c.type, numm: rec.l });
+    return { status: 200, json: { ok: true, id: c.id } };
+  }
+  const gr = createGroups({ now, enqueue: (rec, type, args, acct, dev) => enqueue(rec, type, args, acct, dev), pendingReads, sendWrite });
+  // the page's calls; a read first checks the same gate as a write
+  const groupsApi = {
+    view: (rec, hd) => { rec.watch = now(); return { status: 200, json: { ...gr.view(rec, hd), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= 2002002 } }; },
+    refresh: (rec, hd) => gate(rec) || gr.refresh(rec, hd),
+    get: (rec, hd) => gate(rec) || gr.get(rec, hd),
+    set: (rec, acct, dev, hd, values) => gr.set(rec, acct, dev, hd, values),
+  };
+
+  function forget(botId) { gr.forget(botId); queue.delete(botId); const w = waiters.get(botId); if (w) w.finish([]); pollLog.delete(botId); for (const [k, c] of cmds) if (c.bot === botId) cmds.delete(k); }
   function sweep() {
     const t = now();
     for (const [k, c] of cmds) { if (t - c.cr > 3600 * 1000) cmds.delete(k); else if ((c.st === 'queued' || c.st === 'sent') && c.exp + 60000 < t) { auditSet(c, c.st === 'sent' ? 'lost' : 'expired', c.st === 'sent' ? 'No answer from the bot.' : 'The bot did not pick it up in time.'); } }
     for (const [k, c] of codes) if (c.exp < t) codes.delete(k);
     for (const [k, v] of pollLog) if (!v.length || t - v[v.length - 1] > 120000) pollLog.delete(k);
   }
-  return { poll, result, detail, send, codeSend, codeVerify, forget, sweep, auditOf, audits, pub, controlOpen, _: { cmds, queue, codes, cleanSettings, cleanData, CMD_TTL } };
+  return { poll, result, detail, send, groups: groupsApi, codeSend, codeVerify, forget, sweep, auditOf, audits, pub, controlOpen, _: { cmds, queue, codes, cleanSettings, cleanData, CMD_TTL } };
 }
 
 module.exports = { createCtl, cleanSettings, cleanData };
