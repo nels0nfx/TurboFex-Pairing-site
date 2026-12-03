@@ -6,6 +6,11 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.45.0 - User dashboard, phase 4c (owner tools)
+- Owner decisions: broadcast starts from the dashboard without a WhatsApp confirm; API keys can be shown and changed on the page; reset allowed with the countdown + Undo; chatbot fields on the settings page.
+- `dashtools.js`: snapshot per bot in memory (keys masked, broadcast progress, reset state); routes `GET /api/dash/tools/<bot>` (no-store), `POST /api/dash/tools`, `POST /api/dash/tools-do`; commands need bot >= 2.2.6 (2002006). Secrets: `keys.set` args are wiped right after signing (dashctl `take`) and on expiry/result; a revealed key lives 30 s in memory; the audit note never has a value. Front end `public/dashboard-tools.js` (key typed in a password field).
+- Phase 5 is next (group admins, backups, plugins, GitHub/email sign-in).
+
 ## v3.44.0 - User dashboard, phase 4b-2 (activity)
 - Manifest module `activity` (`feed: true`, only that id may be a feed) shows `group.log` that the bot adds to `group.get`; `cleanLog` in dashgroups.js keeps only time, kind and a 60-character rule name. The front end `feed()` in dashboard-groups.js draws it. Stored in memory only.
 - Still not built (waiting for the owner): broadcast, AI/chatbot keys, reset/undo.

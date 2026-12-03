@@ -336,3 +336,122 @@ test('only the activity module can be a feed', () => {
   const m = cleanManifest({ v: 1, modules: [{ id: 'other', title: 'x', about: '', feed: true, fields: [{ key: 'a', type: 'toggle', label: 'A' }] }, { id: 'activity', title: 'Activity', about: '', feed: true, fields: [] }] });
   assert.strictEqual(m.modules[0].feed, undefined); assert.strictEqual(m.modules[1].feed, true);
 });
+
+// ---------- v3.45.0: owner tools (broadcast, keys, reset) ----------
+const TKEYS = [{ n: 'gemini', saved: true, env: false, mask: 'AIza••••456' }, { n: 'groq', saved: false, env: false, mask: 'not set' }, { n: 'ocr', saved: false, env: true, mask: 'abcd••••xyz' }];
+const tstate = () => ({ bc: null, keys: TKEYS.map((k) => ({ ...k })), reset: { active: false, undo: false } });
+const SECRET = 'AIzaSyABCDEFGHIJKLMNOP123456';
+const tans = (st) => (p) => {
+  if (p.t === 'tools.get') return { ok: true, data: { ...st, at: 1 } };
+  if (p.t === 'keys.reveal') return { ok: true, data: { name: p.a.name, value: SECRET } };
+  if (p.t === 'bc.start') { st.bc = { total: 3, sent: 0, failed: 0, stopping: false }; return { ok: true, data: { total: 3 } }; }
+  if (p.t === 'bc.stop') { st.bc = null; return { ok: true, data: {} }; }
+  if (p.t === 'reset.start') { st.reset.active = true; return { ok: true, data: {} }; }
+  return { ok: true, data: {} };
+};
+const tget = async (s, cookie, botId) => (await get(s, cookie, `/api/dash/tools/${botId}`)).json;
+const tdo = (s, cookie, botId, body) => post(s, cookie, '/api/dash/tools-do', { botId, ...body });
+async function tsetup(version = '2.2.6') { const x = await setup({}, version); const st = tstate(); await post(x.s, x.cookie, '/api/dash/tools', { botId: x.botId }); await botRound(x.s, x.key, tans(st), version); return { ...x, st }; }
+
+test('owner tools: read, broadcast start and stop, and the page shape', async () => {
+  const { s, key, cookie, botId, st } = await tsetup();
+  try {
+    let v = await tget(s, cookie, botId);
+    assert.strictEqual(v.supported, true); assert.deepStrictEqual(v.keys.map((k) => k.n), ['gemini', 'groq', 'ocr']); assert.strictEqual(v.bc, null);
+    assert.ok(!JSON.stringify(v).includes('ABCDEFGHIJKLMNOP'));
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'bc-start', text: 'Maintenance tonight' })).status, 200);
+    const seen = await botRound(s, key, tans(st), '2.2.6');
+    assert.strictEqual(seen[0].t, 'bc.start'); assert.strictEqual(seen[0].a.text, 'Maintenance tonight');
+    await post(s, cookie, '/api/dash/tools', { botId }); await botRound(s, key, tans(st), '2.2.6');
+    v = await tget(s, cookie, botId); assert.strictEqual(v.bc.total, 3); assert.strictEqual(v.last.st, 'done');
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'bc-start', text: 'second' })).status, 409);
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'bc-stop' })).status, 200);
+    assert.strictEqual((await botRound(s, key, tans(st), '2.2.6'))[0].t, 'bc.stop');
+    const d = (await get(s, cookie, `/api/dash/bot/${botId}`)).json;
+    assert.deepStrictEqual(d.audit.map((e) => e.type), ['bc.stop', 'bc.start']);
+    assert.ok(d.audit[1].note.includes('broadcast') && !d.audit[1].note.includes('Maintenance'));
+  } finally { s.close(); }
+});
+
+test('owner tools: a key is shown, saved and removed; the value is never stored or audited', async () => {
+  const { s, key, cookie, botId, st } = await tsetup();
+  try {
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'key-reveal', name: 'gemini' })).status, 200);
+    await botRound(s, key, tans(st), '2.2.6');
+    let v = await tget(s, cookie, botId);
+    assert.deepStrictEqual(v.reveal && { n: v.reveal.name, v: v.reveal.value }, { n: 'gemini', v: SECRET });
+    const NEW = 'gsk_NEWKEYVALUE1234567890abcdef';
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'key-set', name: 'groq', value: NEW })).status, 200);
+    const seen = await botRound(s, key, tans(st), '2.2.6');
+    assert.strictEqual(seen[0].t, 'keys.set'); assert.deepStrictEqual(seen[0].a, { name: 'groq', value: NEW });
+    // nothing on the site keeps the new value any more
+    const d = (await get(s, cookie, `/api/dash/bot/${botId}`)).json;
+    assert.ok(!JSON.stringify(d).includes('NEWKEYVALUE'));
+    assert.ok(d.audit.some((e) => e.note.includes('key saved: groq')));
+    assert.ok(!fs.readdirSync(s.dataDir, { recursive: true }).some((f) => { try { return fs.readFileSync(path.join(s.dataDir, f), 'utf8').includes('NEWKEYVALUE'); } catch (err) { return false; } }), 'not on disk');
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'key-remove', name: 'gemini' })).status, 200);
+    await botRound(s, key, tans(st), '2.2.6');
+    assert.strictEqual((await tget(s, cookie, botId)).reveal, null);
+  } finally { s.close(); }
+});
+
+test('owner tools: a revealed key disappears from the site after 30 seconds', () => {
+  const { createTools } = require('../dashtools');
+  let t = 1000; const sent = [];
+  const tl = createTools({ now: () => t, enqueue: () => ({}), pendingReads: () => 0, sendWrite: () => ({ status: 200, json: { id: 'x' } }), MIN_TOOLS: 1 });
+  const rec = { id: 'abcdef0123456789' };
+  tl.onResult(rec, { type: 'keys.reveal', id: 'x' }, { ok: true, data: { name: 'gemini', value: SECRET } });
+  assert.strictEqual(tl.view(rec).reveal.value, SECRET);
+  t += 29000; assert.ok(tl.view(rec).reveal);
+  t += 2000; assert.strictEqual(tl.view(rec).reveal, null);
+  tl.onResult(rec, { type: 'keys.reveal', id: 'y' }, { ok: true, data: { name: 'gemini', value: 'has a space' } });
+  assert.strictEqual(tl.view(rec).reveal, null, 'a value that does not look like a key is not kept');
+});
+
+test('owner tools: reset starts and can be undone; bad actions and values are refused', async () => {
+  const { s, key, cookie, botId, st } = await tsetup();
+  try {
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'reset-start' })).status, 200);
+    assert.strictEqual((await botRound(s, key, tans(st), '2.2.6'))[0].t, 'reset.start');
+    await post(s, cookie, '/api/dash/tools', { botId }); await botRound(s, key, tans(st), '2.2.6');
+    assert.strictEqual((await tget(s, cookie, botId)).reset.active, true);
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'reset-start' })).status, 409);
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'reset-undo' })).status, 200);
+    await botRound(s, key, tans(st), '2.2.6');
+    for (const b of [{ action: 'nope' }, { action: 'bc-start', text: '   ' }, { action: 'bc-start', text: 'x'.repeat(1501) }, { action: 'bc-start', text: 5 }, { action: 'key-set', name: 'groq', value: 'short' }, { action: 'key-set', name: 'groq', value: 'has space inside the key' }, { action: 'key-set', name: 'nope', value: 'x'.repeat(20) }, { action: 'key-reveal', name: '../x' }, { action: 'key-remove', name: 'UPPER' }, {}]) {
+      assert.strictEqual((await tdo(s, cookie, botId, b)).status, 400, JSON.stringify(b));
+    }
+    assert.deepStrictEqual(await botRound(s, key, tans(st), '2.2.6'), []);
+  } finally { s.close(); }
+});
+
+test('owner tools: old bots, other accounts, a paused bot and a signed-out page are refused', async () => {
+  const old = await setup({}, '2.2.5');
+  try {
+    const r = await post(old.s, old.cookie, '/api/dash/tools', { botId: old.botId });
+    assert.strictEqual(r.status, 409); assert.ok((await r.json()).error.includes('2.2.6'));
+    assert.strictEqual((await tdo(old.s, old.cookie, old.botId, { action: 'bc-stop' })).status, 409);
+    assert.strictEqual((await tget(old.s, old.cookie, old.botId)).supported, false);
+  } finally { old.s.close(); }
+  const { s, cookie, botId } = await tsetup();
+  try {
+    const other = await newBot(s, OTHER), cookie2 = await login(s, other); await poll(s, other, STATUS('2.2.6'));
+    assert.strictEqual((await get(s, cookie2, `/api/dash/tools/${botId}`)).status, 404);
+    assert.strictEqual((await tdo(s, cookie2, botId, { action: 'bc-stop' })).status, 404);
+    assert.strictEqual((await get(s, '', `/api/dash/tools/${botId}`)).status, 401);
+    assert.strictEqual((await postJ(`${s.base}/api/dash/tools-do`, { botId, action: 'bc-stop' }, { Cookie: cookie })).status, 400);
+    await post(s, cookie, '/api/dash/pause', { botId, paused: true });
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'bc-stop' })).status, 409);
+  } finally { s.close(); }
+});
+
+test('the owner tools script is served, text only, and listed in the page', async () => {
+  const s = await boot();
+  try {
+    const html = await (await fetch(s.base + '/dashboard')).text();
+    assert.ok(html.includes('/dashboard-tools.js') && html.indexOf('/dashboard-tools.js') < html.indexOf('/dashboard.js'));
+    const js = await (await fetch(s.base + '/dashboard-tools.js')).text();
+    assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|style=/.test(js));
+    assert.ok(js.includes("type: 'password'"), 'a key is typed into a password field');
+  } finally { s.close(); }
+});

@@ -72,3 +72,9 @@
   #dash .dh-side { flex-direction: column; overflow: visible; }
   #dash .dh-sidebtn { text-align: left; border-radius: var(--rc); }
 }
+
+/* Phase 4c (v3.45.0): owner tools */
+#dash .dh-keyrow { border-top: 1px solid var(--line2); padding: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+#dash .dh-keyrow b { display: block; color: var(--t); font-size: 14px; }
+#dash .dh-keyrow small { display: block; color: var(--m); font-size: 12.5px; overflow-wrap: anywhere; }
+#dash .dh-code { display: block; padding: 8px 10px; border-radius: var(--rc); background: var(--s2); color: var(--t); font-size: 13px; overflow-wrap: anywhere; user-select: all; }

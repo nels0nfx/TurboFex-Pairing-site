@@ -5,7 +5,7 @@
   'use strict';
   var box = document.getElementById('dash'), title = document.getElementById('dh-title'), lead = document.getElementById('dh-lead');
   var tab = 'bots', data = null, timer = null, notice = null;
-  var G = null, O = null;   // group pages and the owner's settings page (dashboard-groups.js)
+  var G = null, O = null, T = null;   // group pages and the owner's settings page (dashboard-groups.js)
   var view = 'list', botId = null, bd = null, draft = {}, waitId = null, botMsg = null, busy = false;
 
   function el(tag, attrs) {
@@ -170,13 +170,22 @@
     if (!O) O = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, back: function () { O.close(); view = 'bot'; loadBot(); }, signedOut: function () { O.close(); data = { signedIn: false }; view = 'list'; render(); } }, { owner: true });
     view = 'owner'; O.open(botId); renderGroups();
   }
+  function openTools() {
+    if (!T) T = TFTools.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, sure: sure, redraw: renderTools, back: function () { T.close(); view = 'bot'; loadBot(); }, signedOut: function () { T.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    view = 'tools'; T.open(botId); renderTools();
+  }
+  function renderTools() {
+    if (view !== 'tools' || !T) return;
+    head('Owner tools', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage');
+    show.apply(null, T.render());
+  }
   function renderGroups() {
     var X = view === 'owner' ? O : G;
     if ((view !== 'groups' && view !== 'owner') || !X) return;
     head(view === 'owner' ? 'Bot settings' : 'Groups', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage');
     show.apply(null, X.render());
   }
-  function backToList() { if (G) G.close(); if (O) O.close(); view = 'list'; botId = null; bd = null; load(); }
+  function backToList() { if (G) G.close(); if (O) O.close(); if (T) T.close(); view = 'list'; botId = null; bd = null; load(); }
   function resultText(c) {
     var r = c.res || {};
     if (c.type === 'update' && r.state === 'uptodate') return 'You are up to date' + (r.current ? ' (v' + r.current + ').' : '.');
@@ -266,6 +275,9 @@
     } })));
     parts.push(form);
 
+    parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Owner tools' }), el('p', { text: 'Send an announcement to all groups, see and change your API keys, or reset the bot settings. Each one is announced to you in WhatsApp.' }),
+      el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open owner tools', disabled: b.online ? null : 'disabled', onclick: openTools }))));
+
     parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Bot settings' }), el('p', { text: 'Status automation and how the bot answers. Your keys and passwords are never shown or changed here.' }),
       el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open settings', disabled: b.online ? null : 'disabled', onclick: openOwner }))));
 
@@ -298,6 +310,7 @@
     if (!data || !data.signedIn) return viewSignedOut();
     if (view === 'bot') return renderBot();
     if (view === 'groups' || view === 'owner') return renderGroups();
+    if (view === 'tools') return renderTools();
     head('My bots', 'Signed in as ' + (data.account.methods[0] ? data.account.methods[0].label : 'you') + '.');
     var parts = [notice, tabs()].concat(tab === 'account' ? viewAccount() : viewBots());
     show.apply(null, parts);
@@ -325,6 +338,7 @@
     if (document.hidden || !data || !data.signedIn) return;
     if (view === 'groups' && G) { G.tick(); return; }
     if (view === 'owner' && O) { O.tick(); return; }
+    if (view === 'tools' && T) { T.tick(); return; }
     if (view === 'bot') { var a = document.activeElement; if (a && box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT')) return; loadBot(); return; }
     if (tab === 'bots') api('/api/dash/me').then(function (r) { if (r.ok && r.json.signedIn) { data = r.json; render(); } }).catch(function () {});
   }, 4000);
