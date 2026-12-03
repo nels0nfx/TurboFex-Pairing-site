@@ -252,6 +252,15 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       res.setHeader('Cache-Control', 'no-store');
       return send(res, r.status, r.json || { error: r.error }), true;
     }
+    if (req.method === 'GET' && p.startsWith('/api/dash/plugins/')) {   // /api/dash/plugins/<botId>
+      if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
+      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      const bid = p.slice(18), rec = reBot.test(bid) ? bots.get(bid) : null;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      const r = ctl.groups.pluginsView(rec);
+      res.setHeader('Cache-Control', 'no-store');
+      return send(res, r.status, r.json || { error: r.error }), true;
+    }
     if (req.method === 'GET' && p.startsWith('/api/dash/backup/')) {   // /api/dash/backup/<botId>: the packed file, once
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
       if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
@@ -298,6 +307,12 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       if (p === '/api/dash/pause') { rec.paused = b.paused === true; save('bot', rec); ev('dash.pause', { on: rec.paused, numm: rec.l }); return send(res, 200, { ok: true, paused: rec.paused }), true; }
       const r = ctl.send(rec, me.a.id, b, deviceOf(req.headers['user-agent']));
+      return send(res, r.status, r.json || { error: r.error }), true;
+    }
+    if (p === '/api/dash/plugins' || p === '/api/dash/plugins-do') {
+      const b = await json(65536); const rec = b && reBot.test(String(b.botId)) ? bots.get(String(b.botId)) : null;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      const r = p === '/api/dash/plugins' ? ctl.groups.pluginsRefresh(rec, b) : ctl.groups.pluginsAct(rec, me.a.id, deviceOf(req.headers['user-agent']), b);
       return send(res, r.status, r.json || { error: r.error }), true;
     }
     if (p === '/api/dash/tools' || p === '/api/dash/tools-do') {

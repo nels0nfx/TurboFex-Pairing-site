@@ -13,6 +13,7 @@
 const crypto = require('crypto');
 const { createGroups, GROUP_CMDS } = require('./dashgroups');
 const { createTools, TOOLS_CMDS, SECRET_CMDS } = require('./dashtools');
+const { createPlugins, PLUGIN_CMDS } = require('./dashplugins');
 
 const CMD_TTL = 2 * 60 * 1000, HOLD_MS = 25 * 1000, IDLE_GAP = 30, MAX_PER_POLL = 5, AUDIT_KEEP = 100;
 const CODE_TTL = 10 * 60 * 1000, CODE_TRIES = 5, CODES_PER_HOUR = 3;
@@ -162,6 +163,7 @@ function createCtl(h) {
     const c = b && typeof b.id === 'string' ? cmds.get(b.id) : null;
     if (!c || c.bot !== rec.id || (c.st !== 'sent' && c.st !== 'queued')) return { status: 404, error: 'Unknown command.' };
     if (TOOLS_CMDS.includes(c.type)) { tl.onResult(rec, c, b); c.res = {}; if (SECRET_CMDS.includes(c.type)) c.args = {}; }
+    else if (PLUGIN_CMDS.includes(c.type)) { pl.onResult(rec, c, b); c.res = {}; }
     else if (GROUP_CMDS.includes(c.type)) { gr.onResult(rec, c, b); c.res = {}; } else c.res = cleanData(b.data);
     c.done = now();
     const note = b.ok ? (c.info || '') : String(b.error || 'It did not work.').replace(/[^\x20-\x7e]/g, ' ').slice(0, 120);
@@ -233,16 +235,16 @@ function createCtl(h) {
 
   // ---------- group pages (dashgroups.js) ----------
   const verNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '')); return m ? (+m[1]) * 1e6 + (+m[2]) * 1e3 + (+m[3]) : 0; };
-  const MIN_TOOLS = 2002006, MIN_BACKUP = 2002007;
+  const MIN_TOOLS = 2002006, MIN_BACKUP = 2002007, MIN_PLUGINS = 2002008;
   function gate(rec, minVer) {
     if (!controlOpen()) return { status: 403, error: 'Remote control is switched off on this site.' };
     if (rec.paused) return { status: 409, error: 'Remote control is paused for this bot. Switch it on first.' };
     if (!rec.at || now() - rec.at > ONLINE_MS) return { status: 409, error: 'The bot is offline right now. Try again when it is online.' };
     if (rec.remote === false) return { status: 409, error: 'Remote control is switched off on the bot. Send the dashboard command in WhatsApp with "remote on".' };
-    if (verNum(rec.v) < (minVer || 2002002)) return { status: 409, error: minVer === MIN_BACKUP ? 'Update the bot to version 2.2.7 or newer to use backups here.' : minVer === MIN_TOOLS ? 'Update the bot to version 2.2.6 or newer to use the owner tools.' : minVer ? 'Update the bot to version 2.2.4 or newer to change its settings here.' : 'Update the bot to version 2.2.2 or newer to manage groups.' };
+    if (verNum(rec.v) < (minVer || 2002002)) return { status: 409, error: minVer === MIN_PLUGINS ? 'Update the bot to version 2.2.8 or newer to manage plugins here.' : minVer === MIN_BACKUP ? 'Update the bot to version 2.2.7 or newer to use backups here.' : minVer === MIN_TOOLS ? 'Update the bot to version 2.2.6 or newer to use the owner tools.' : minVer ? 'Update the bot to version 2.2.4 or newer to change its settings here.' : 'Update the bot to version 2.2.2 or newer to manage groups.' };
     return null;
   }
-  const pendingReads = (rec) => [...cmds.values()].filter((c) => c.bot === rec.id && !c.acct && (GROUP_CMDS.includes(c.type) || c.type === 'tools.get') && (c.st === 'queued' || c.st === 'sent') && c.exp > now()).length;
+  const pendingReads = (rec) => [...cmds.values()].filter((c) => c.bot === rec.id && !c.acct && (GROUP_CMDS.includes(c.type) || c.type === 'tools.get' || c.type === 'plugins.get' || c.type === 'plugins.store') && (c.st === 'queued' || c.st === 'sent') && c.exp > now()).length;
   function sendWrite(rec, acct, dev, type, args, info, minVer) {
     const bad = gate(rec, minVer || (type.startsWith('owner.') ? 2002004 : 0)); if (bad) return bad;
     const t = now(), recent = [...cmds.values()].filter((c) => c.bot === rec.id && c.acct && t - c.cr < 60000).length;
@@ -253,6 +255,7 @@ function createCtl(h) {
     return { status: 200, json: { ok: true, id: c.id } };
   }
   const tl = createTools({ now, enqueue: (rec, type, args, acct, dev) => enqueue(rec, type, args, acct, dev), pendingReads: (rec) => pendingReads(rec), sendWrite, MIN_TOOLS, MIN_BACKUP });
+  const pl = createPlugins({ now, enqueue: (rec, type, args, acct, dev) => enqueue(rec, type, args, acct, dev), pendingReads: (rec) => pendingReads(rec), sendWrite, MIN_PLUGINS: MIN_PLUGINS });
   const gr = createGroups({ now, enqueue: (rec, type, args, acct, dev) => enqueue(rec, type, args, acct, dev), pendingReads, sendWrite });
   // the page's calls; a read first checks the same gate as a write
   const groupsApi = {
@@ -262,6 +265,9 @@ function createCtl(h) {
     toolsRefresh: (rec) => gate(rec, MIN_TOOLS) || tl.refresh(rec),
     toolsAct: (rec, acct, dev, b) => tl.act(rec, acct, dev, b),
     backupFile: (rec) => tl.takeFile(rec),
+    pluginsView: (rec) => { rec.watch = now(); return { status: 200, json: { ...pl.view(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= MIN_PLUGINS } }; },
+    pluginsRefresh: (rec, b) => gate(rec, MIN_PLUGINS) || pl.refresh(rec, b),
+    pluginsAct: (rec, acct, dev, b) => pl.act(rec, acct, dev, b),
     get: (rec, hd) => gate(rec) || gr.get(rec, hd),
     set: (rec, acct, dev, hd, values) => gr.set(rec, acct, dev, hd, values),
     ownerView: (rec) => { rec.watch = now(); return { status: 200, json: { ...gr.ownerView(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= 2002004 } }; },
@@ -269,7 +275,7 @@ function createCtl(h) {
     ownerSet: (rec, acct, dev, values) => gr.ownerSet(rec, acct, dev, values),
   };
 
-  function forget(botId) { gr.forget(botId); tl.forget(botId); queue.delete(botId); const w = waiters.get(botId); if (w) w.finish([]); pollLog.delete(botId); for (const [k, c] of cmds) if (c.bot === botId) cmds.delete(k); }
+  function forget(botId) { gr.forget(botId); tl.forget(botId); pl.forget(botId); queue.delete(botId); const w = waiters.get(botId); if (w) w.finish([]); pollLog.delete(botId); for (const [k, c] of cmds) if (c.bot === botId) cmds.delete(k); }
   function sweep() {
     const t = now();
     for (const [k, c] of cmds) { if (t - c.cr > 3600 * 1000) cmds.delete(k); else if ((c.st === 'queued' || c.st === 'sent') && c.exp + 60000 < t) { auditSet(c, c.st === 'sent' ? 'lost' : 'expired', c.st === 'sent' ? 'No answer from the bot.' : 'The bot did not pick it up in time.'); } }

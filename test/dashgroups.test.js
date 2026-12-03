@@ -531,3 +531,74 @@ test('backup: the file in the page script and the card exist', async () => {
     assert.ok(js.includes('backupCard') && js.includes('RESTORE') && !js.includes('innerHTML'));
   } finally { s.close(); }
 });
+
+// ---------- v3.47.0: plugins page ----------
+const pans = (st) => (p) => {
+  if (p.t === 'plugins.get') return { ok: true, data: { running: true, store: true, items: [{ id: 'plug-one', name: 'Hello', version: '1.0.0', on: true, reason: '', comes: null, store: true, running: true, about: 'Says hello', commands: ['hi'], allowed: ['chat.send'], groups: null }, { id: 'BAD ID', name: 'x' }] } };
+  if (p.t === 'plugins.store') { st.q = p.a.q; return { ok: true, data: { list: [{ id: 'zzz-new', name: 'New', version: '2.0.0', about: 'About', by: 'Dev', have: false }] } }; }
+  if (p.t === 'plugins.prepare') return { ok: true, data: { code: 'AB3Z', id: p.a.id, name: 'New', version: '2.0.0', by: 'Dev', about: 'About', update: false, commands: ['hi'], asks: [{ risk: 'low', text: 'Send messages' }, { risk: 'purple', text: 'x' }, { risk: 'high', text: 'Remove members' }] } };
+  if (p.t === 'plugins.install') { st.installed = p.a.code; return { ok: true, data: { id: 'zzz-new' } }; }
+  if (p.t === 'plugins.set') { st.set = p.a; return { ok: true, data: {} }; }
+  return { ok: true, data: {} };
+};
+const pget = async (s, cookie, botId) => (await get(s, cookie, `/api/dash/plugins/${botId}`)).json;
+const pdo = (s, cookie, botId, b) => post(s, cookie, '/api/dash/plugins-do', { botId, ...b });
+test('plugins: the list and the store come from the bot and are cleaned', async () => {
+  const { s, key, cookie, botId, st } = await tsetup('2.2.8');
+  try {
+    assert.strictEqual((await post(s, cookie, '/api/dash/plugins', { botId, action: 'list' })).status, 200);
+    assert.strictEqual((await botRound(s, key, pans(st), '2.2.8'))[0].t, 'plugins.get');
+    let v = await pget(s, cookie, botId);
+    assert.strictEqual(v.supported, true); assert.deepStrictEqual(v.items.map((i) => i.id), ['plug-one'], 'a bad id is dropped');
+    assert.strictEqual(v.items[0].allowed[0], 'chat.send');
+    assert.strictEqual((await post(s, cookie, '/api/dash/plugins', { botId, action: 'store', q: 'new' })).status, 200);
+    const seen = await botRound(s, key, pans(st), '2.2.8'); assert.deepStrictEqual([seen[0].t, seen[0].a.q], ['plugins.store', 'new']);
+    v = await pget(s, cookie, botId); assert.strictEqual(v.list[0].id, 'zzz-new');
+    const d = (await get(s, cookie, `/api/dash/bot/${botId}`)).json;
+    assert.ok(!d.audit.some((e) => e.type === 'plugins.get' || e.type === 'plugins.store'), 'reads are not in the audit list');
+  } finally { s.close(); }
+});
+test('plugins: install needs the check, its code and the plugin name typed again', async () => {
+  const { s, key, cookie, botId, st } = await tsetup('2.2.8');
+  try {
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'install', id: 'zzz-new', code: 'AB3Z', confirm: 'zzz-new' })).status, 409, 'no check yet');
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'prepare', id: 'Bad Id' })).status, 400);
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'prepare', id: 'zzz-new' })).status, 200);
+    assert.strictEqual((await botRound(s, key, pans(st), '2.2.8'))[0].t, 'plugins.prepare');
+    const v = await pget(s, cookie, botId);
+    assert.deepStrictEqual(v.prep.asks, [{ risk: 'low', text: 'Send messages' }, { risk: 'high', text: 'Remove members' }]);
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'install', id: 'zzz-new', code: 'AB3Z', confirm: 'nope' })).status, 400);
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'install', id: 'zzz-new', code: 'XXXX', confirm: 'zzz-new' })).status, 409);
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'install', id: 'other-one', code: 'AB3Z', confirm: 'other-one' })).status, 409);
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'install', id: 'zzz-new', code: 'ab3z', confirm: 'zzz-new' })).status, 200);
+    assert.strictEqual((await botRound(s, key, pans(st), '2.2.8'))[0].a.code, 'AB3Z'); assert.strictEqual(st.installed, 'AB3Z');
+    assert.strictEqual((await pget(s, cookie, botId)).prep, null);
+    const d = (await get(s, cookie, `/api/dash/bot/${botId}`)).json;
+    assert.ok(d.audit.some((e) => e.type === 'plugins.install') && d.audit.some((e) => e.type === 'plugins.prepare'));
+  } finally { s.close(); }
+});
+test('plugins: turn on or off and remove; unknown actions, old bots and other accounts are refused', async () => {
+  const { s, key, cookie, botId, st } = await tsetup('2.2.8');
+  try {
+    await post(s, cookie, '/api/dash/plugins', { botId, action: 'list' }); await botRound(s, key, pans(st), '2.2.8');
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'remove', id: 'ghost-one' })).status, 400, 'not in the list');
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'explode', id: 'plug-one' })).status, 400);
+    assert.strictEqual((await pdo(s, cookie, botId, { action: 'disable', id: 'plug-one' })).status, 200);
+    assert.deepStrictEqual((await botRound(s, key, pans(st), '2.2.8'))[0].a, { id: 'plug-one', action: 'disable' });
+    const key2 = await newBot(s, OTHER), cookie2 = await login(s, key2);
+    assert.strictEqual((await pdo(s, cookie2, botId, { action: 'disable', id: 'plug-one' })).status, 404);
+    assert.strictEqual((await fetch(`${s.base}/api/dash/plugins/${botId}`, { headers: { Cookie: cookie2 } })).status, 404);
+  } finally { s.close(); }
+  const old = await tsetup('2.2.7');
+  try {
+    assert.strictEqual((await pget(old.s, old.cookie, old.botId)).supported, false);
+    assert.strictEqual((await pdo(old.s, old.cookie, old.botId, { action: 'prepare', id: 'zzz-new' })).status, 409);
+  } finally { old.s.close(); }
+});
+test('plugins: the page script exists', async () => {
+  const s = await boot();
+  try {
+    const js = await (await fetch(s.base + '/dashboard-plugins.js')).text(), html = await (await fetch(s.base + '/dashboard')).text();
+    assert.ok(js.includes('TFPlugins') && !js.includes('innerHTML')); assert.ok(html.includes('dashboard-plugins.js'));
+  } finally { s.close(); }
+});

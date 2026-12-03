@@ -6,6 +6,10 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.47.0 - User dashboard, phase 5b (plugins)
+- New `dashplugins.js` (createPlugins; PLUGIN_CMDS): reads `plugins.get` and `plugins.store` are not audited; `plugins.prepare`, `plugins.install` (code + the plugin name typed again, checked against the stored check `s.prep`, valid 5 min) and `plugins.set` (enable/disable/remove) are audited writes. `MIN_PLUGINS` 2002008 in dashctl.js. Routes: `GET /api/dash/plugins/<bot>`, `POST /api/dash/plugins` (action list|store), `POST /api/dash/plugins-do`. Store plugins only; folders and private test codes stay in WhatsApp.
+- Front end: `public/dashboard-plugins.js` (TFPlugins), card "Plugins" on the bot page.
+
 ## v3.46.0 - User dashboard, phase 5a (backup)
 - `dashtools.js` also handles `backup.get` (the bot's answer holds a gzip+base64 file: kept in memory in `snap.file` for 60 s and handed out ONCE by `GET /api/dash/backup/<bot>` as a no-store attachment), `backup.preview` (SECRET_CMDS: the restore text, which holds API keys, is wiped from the queue after signing; the page only gets names and a code) and `backup.apply` (code + the typed word RESTORE). Restore text is limited to 3500 characters because a signed command is limited to 8000 and quotes double. Needs bot v2.2.7 (`MIN_BACKUP` in dashctl.js). The undo is the existing `reset.undo`.
 - Front end: `backupCard()` in `public/dashboard-tools.js` reads the file in the browser, keeps only the settings a restore may touch, sends them, shows the preview, asks for RESTORE.

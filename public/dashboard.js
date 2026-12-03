@@ -5,7 +5,7 @@
   'use strict';
   var box = document.getElementById('dash'), title = document.getElementById('dh-title'), lead = document.getElementById('dh-lead');
   var tab = 'bots', data = null, timer = null, notice = null;
-  var G = null, O = null, T = null;   // group pages and the owner's settings page (dashboard-groups.js)
+  var G = null, O = null, T = null, P = null;   // group pages and the owner's settings page (dashboard-groups.js)
   var view = 'list', botId = null, bd = null, draft = {}, waitId = null, botMsg = null, busy = false;
 
   function el(tag, attrs) {
@@ -174,6 +174,15 @@
     if (!T) T = TFTools.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, sure: sure, redraw: renderTools, back: function () { T.close(); view = 'bot'; loadBot(); }, signedOut: function () { T.close(); data = { signedIn: false }; view = 'list'; render(); } });
     view = 'tools'; T.open(botId); renderTools();
   }
+  function openPlugins() {
+    if (!P) P = TFPlugins.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, sure: sure, redraw: renderPlugins, back: function () { P.close(); view = 'bot'; loadBot(); }, signedOut: function () { P.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    view = 'plugins'; P.open(botId); renderPlugins();
+  }
+  function renderPlugins() {
+    if (view !== 'plugins' || !P) return;
+    head('Plugins', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage');
+    show.apply(null, P.render());
+  }
   function renderTools() {
     if (view !== 'tools' || !T) return;
     head('Owner tools', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage');
@@ -278,6 +287,9 @@
     parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Owner tools' }), el('p', { text: 'Send an announcement to all groups, see and change your API keys, or reset the bot settings. Each one is announced to you in WhatsApp.' }),
       el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open owner tools', disabled: b.online ? null : 'disabled', onclick: openTools }))));
 
+    parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Plugins' }), el('p', { text: 'See the plugins on the bot, turn them on or off, remove them, or add one from the store after seeing what it asks for.' }),
+      el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open plugins', disabled: b.online ? null : 'disabled', onclick: openPlugins }))));
+
     parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Bot settings' }), el('p', { text: 'Status automation and how the bot answers. Your keys and passwords are never shown or changed here.' }),
       el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open settings', disabled: b.online ? null : 'disabled', onclick: openOwner }))));
 
@@ -311,6 +323,7 @@
     if (view === 'bot') return renderBot();
     if (view === 'groups' || view === 'owner') return renderGroups();
     if (view === 'tools') return renderTools();
+    if (view === 'plugins') return renderPlugins();
     head('My bots', 'Signed in as ' + (data.account.methods[0] ? data.account.methods[0].label : 'you') + '.');
     var parts = [notice, tabs()].concat(tab === 'account' ? viewAccount() : viewBots());
     show.apply(null, parts);
@@ -339,6 +352,7 @@
     if (view === 'groups' && G) { G.tick(); return; }
     if (view === 'owner' && O) { O.tick(); return; }
     if (view === 'tools' && T) { T.tick(); return; }
+    if (view === 'plugins' && P) { P.tick(); return; }
     if (view === 'bot') { var a = document.activeElement; if (a && box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT')) return; loadBot(); return; }
     if (tab === 'bots') api('/api/dash/me').then(function (r) { if (r.ok && r.json.signedIn) { data = r.json; render(); } }).catch(function () {});
   }, 4000);

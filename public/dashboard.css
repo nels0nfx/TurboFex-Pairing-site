@@ -78,3 +78,7 @@
 #dash .dh-keyrow b { display: block; color: var(--t); font-size: 14px; }
 #dash .dh-keyrow small { display: block; color: var(--m); font-size: 12.5px; overflow-wrap: anywhere; }
 #dash .dh-code { display: block; padding: 8px 10px; border-radius: var(--rc); background: var(--s2); color: var(--t); font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+/* plugins page (v3.47.0): the risk of a permission is shown in words and by a coloured edge */
+#dash .dh-list li.dh-risk-low, #dash .dh-list li.dh-risk-medium, #dash .dh-list li.dh-risk-high { justify-content: flex-start; border-left: 3px solid rgb(var(--ok)); padding-left: 10px; }
+#dash .dh-list li.dh-risk-medium { border-left-color: #d9a400; }
+#dash .dh-list li.dh-risk-high { border-left-color: rgb(var(--bad)); }
