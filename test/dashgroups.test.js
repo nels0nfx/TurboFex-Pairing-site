@@ -245,3 +245,67 @@ test('long rules text (2000 characters) can be saved when the manifest allows it
     assert.strictEqual(seen[0].a.set.rules.length, 2000);
   } finally { s.close(); }
 });
+
+// ---------- v3.43.0: the owner's own settings page ----------
+const OMAN = { v: 1, modules: [
+  { id: 'status', title: 'Status', about: 'x', fields: [
+    { key: 'statusView', type: 'toggle', label: 'View statuses' },
+    { key: 'statusLimit', type: 'number', label: 'Likes', min: 0, max: 5000, unit: 'likes' },
+    { key: 'statusEmojis', type: 'words', label: 'Emojis', max: 30, itemMin: 1, itemMax: 16 },
+  ] },
+  { id: 'behaviour', title: 'Behaviour', about: 'y', fields: [{ key: 'cmdReact', type: 'select', label: 'Reactions', options: ['on', 'smart', 'clean', 'off'] }] },
+] };
+const ovals = () => ({ statusView: false, statusLimit: 200, statusEmojis: [], cmdReact: 'on' });
+const oans = (state) => (p) => {
+  if (p.t === 'owner.get') return { ok: true, data: { manifest: OMAN, values: state } };
+  if (p.t === 'owner.set') { Object.assign(state, p.a.set); return { ok: true, data: { applied: Object.keys(p.a.set), values: state } }; }
+  return { ok: false, error: 'unknown' };
+};
+
+test('owner settings: read, save through a signed owner.set, audit, and the page shape', async () => {
+  const state = ovals();
+  const { s, key, cookie, botId } = await setup({}, '2.2.4');
+  try {
+    assert.strictEqual((await post(s, cookie, '/api/dash/owner', { botId })).status, 200);
+    assert.deepStrictEqual((await botRound(s, key, oans(state), '2.2.4')).map((x) => x.t), ['owner.get']);
+    let v = (await get(s, cookie, `/api/dash/owner/${botId}`)).json;
+    assert.strictEqual(v.supported, true); assert.strictEqual(v.group.name, 'Bot settings'); assert.strictEqual(v.group.values.statusLimit, 200); assert.strictEqual(v.manifest.modules.length, 2);
+    assert.strictEqual((await post(s, cookie, '/api/dash/owner-set', { botId, set: { statusView: true, cmdReact: 'smart', statusEmojis: ['🔥'] } })).status, 200);
+    const seen = await botRound(s, key, oans(state), '2.2.4');
+    assert.strictEqual(seen[0].t, 'owner.set'); assert.deepStrictEqual(seen[0].a.set, { statusView: true, cmdReact: 'smart', statusEmojis: ['🔥'] });
+    v = (await get(s, cookie, `/api/dash/owner/${botId}`)).json;
+    assert.strictEqual(v.set.st, 'done'); assert.strictEqual(v.group.values.cmdReact, 'smart'); assert.strictEqual(v.group.values.statusView, true);
+    const d = (await get(s, cookie, `/api/dash/bot/${botId}`)).json;
+    assert.deepStrictEqual(d.audit.map((e) => e.type), ['owner.set']); assert.ok(d.audit[0].note.includes('bot settings'));
+  } finally { s.close(); }
+});
+
+test('owner settings: bad values, other accounts, old bots and the paused state are refused', async () => {
+  const state = ovals();
+  const { s, key, cookie, botId } = await setup({}, '2.2.4');
+  try {
+    await post(s, cookie, '/api/dash/owner', { botId }); await botRound(s, key, oans(state), '2.2.4');
+    for (const set of [{ cmdReact: 'loud' }, { statusLimit: 5001 }, { statusLimit: '5' }, { statusView: 'yes' }, { prefix: '!' }, { apikeys: 'x' }, { statusEmojis: ['x'.repeat(17)] }, {}]) assert.strictEqual((await post(s, cookie, '/api/dash/owner-set', { botId, set })).status, 400, JSON.stringify(set));
+    assert.strictEqual((await post(s, cookie, '/api/dash/owner-set', { botId, set: [1] })).status, 400);
+    assert.deepStrictEqual(await botRound(s, key, oans(state), '2.2.4'), []);
+    const other = await newBot(s, OTHER), cookie2 = await login(s, other); await poll(s, other, STATUS('2.2.4'));
+    assert.strictEqual((await get(s, cookie2, `/api/dash/owner/${botId}`)).status, 404);
+    assert.strictEqual((await post(s, cookie2, '/api/dash/owner-set', { botId, set: { statusView: true } })).status, 404);
+    assert.strictEqual((await get(s, '', `/api/dash/owner/${botId}`)).status, 401);
+    await post(s, cookie, '/api/dash/pause', { botId, paused: true });
+    assert.strictEqual((await post(s, cookie, '/api/dash/owner', { botId })).status, 409);
+  } finally { s.close(); }
+  const old = await setup({}, '2.2.3');
+  try {
+    const r = await post(old.s, old.cookie, '/api/dash/owner', { botId: old.botId });
+    assert.strictEqual(r.status, 409); assert.ok((await r.json()).error.includes('2.2.4'));
+    assert.strictEqual((await get(old.s, old.cookie, `/api/dash/owner/${old.botId}`)).json.supported, false);
+  } finally { old.s.close(); }
+});
+
+test('the front end has the owner mode and the Bot settings card', () => {
+  const g = fs.readFileSync(path.join(__dirname, '../public/dashboard-groups.js'), 'utf8'), d = fs.readFileSync(path.join(__dirname, '../public/dashboard.js'), 'utf8');
+  assert.ok(g.includes('/api/dash/owner-set') && g.includes('owner: true') === false && g.includes('opts.owner'));
+  assert.ok(d.includes("text: 'Bot settings'") && d.includes('owner: true'));
+  assert.ok(!/innerHTML/.test(g + d));
+});

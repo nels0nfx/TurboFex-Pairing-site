@@ -6,6 +6,10 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.43.0 - User dashboard, phase 4b-1 (owner settings page)
+- Same form engine as groups: `ownerView` in dashgroups.js returns the groups-page shape (one fixed handle `owner`, name "Bot settings"); front end `TFGroups.create(c, {owner:true})`. Routes: `GET /api/dash/owner/<bot>`, `POST /api/dash/owner`, `POST /api/dash/owner-set`; commands `owner.get`/`owner.set` need bot >= 2.2.4 (2002004). Audited as `owner.set`.
+- Still not built (waiting for the owner): moderation log + insights; broadcast, AI keys, reset/undo.
+
 ## v3.42.0 - User dashboard, phase 4a (more group modules)
 - Modules come from the bot manifest (bot v2.2.3); the site only needed: result body limit 8 KB -> 256 KB for /api/bot/result (a 200-group list is ~25 KB), text field max up to 5000, up to 20 keys per save.
 - Phase 4b (not built, waiting for the owner's choice): moderation log + insights, owner pages (profile, status automation, messages), broadcast / AI keys / reset.

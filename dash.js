@@ -243,6 +243,14 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       return send(res, 200, ctl.detail(rec, me.a.id)), true;
     }
+    if (req.method === 'GET' && p.startsWith('/api/dash/owner/')) {   // /api/dash/owner/<botId>
+      if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
+      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      const bid = p.slice(16), rec = reBot.test(bid) ? bots.get(bid) : null;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      const r = ctl.groups.ownerView(rec);
+      return send(res, r.status, r.json || { error: r.error }), true;
+    }
     if (req.method === 'GET' && p.startsWith('/api/dash/groups/')) {   // /api/dash/groups/<botId>[/<group handle>]
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
       if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
@@ -270,6 +278,12 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       if (p === '/api/dash/pause') { rec.paused = b.paused === true; save('bot', rec); ev('dash.pause', { on: rec.paused, numm: rec.l }); return send(res, 200, { ok: true, paused: rec.paused }), true; }
       const r = ctl.send(rec, me.a.id, b, deviceOf(req.headers['user-agent']));
+      return send(res, r.status, r.json || { error: r.error }), true;
+    }
+    if (p === '/api/dash/owner' || p === '/api/dash/owner-set') {
+      const b = await json(65536); const rec = b && reBot.test(String(b.botId)) ? bots.get(String(b.botId)) : null;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      const r = p === '/api/dash/owner' ? ctl.groups.ownerRefresh(rec) : ctl.groups.ownerSet(rec, me.a.id, deviceOf(req.headers['user-agent']), b.set);
       return send(res, r.status, r.json || { error: r.error }), true;
     }
     if (p === '/api/dash/groups' || p === '/api/dash/group-get' || p === '/api/dash/group-set') {

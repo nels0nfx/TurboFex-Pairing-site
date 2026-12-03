@@ -6,8 +6,8 @@
   var DEFAULTS = { welcome: '👋 Welcome @user to *{group}*!\n👥 You are member #{count}.', goodbye: '🚪 @user has left *{group}*. Goodbye! 👋' };
   var OPT = { off: 'Off', delete: 'Delete the message', warn: 'Warn the person', kick: 'Remove the person', lock: 'Lock the group' };
 
-  function create(c) {
-    var el = c.el, api = c.api, st = null;   // st: { botId, snap, hd, mod, draft, note, busy, asking, lastGet }
+  function create(c, opts) {
+    var el = c.el, api = c.api, st = null, owner = !!(opts && opts.owner);   // st: { botId, snap, hd, mod, draft, note, busy, asking, lastGet }
 
     function ready() { return st && st.snap; }
     function manifest() { return st && st.snap && st.snap.manifest; }
@@ -24,7 +24,7 @@
     // ---------- loading ----------
     function load() {
       if (!st) return Promise.resolve();
-      return api('/api/dash/groups/' + st.botId + (st.hd ? '/' + st.hd : '')).then(function (r) {
+      return api(owner ? '/api/dash/owner/' + st.botId : '/api/dash/groups/' + st.botId + (st.hd ? '/' + st.hd : '')).then(function (r) {
         if (!st) return;
         if (r.status === 401) return c.signedOut();
         if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
@@ -34,7 +34,7 @@
     function ask(hd) {
       if (!st) return;
       st.asking = Date.now();
-      var p = hd ? api('/api/dash/group-get', { botId: st.botId, h: hd }) : api('/api/dash/groups', { botId: st.botId });
+      var p = owner ? api('/api/dash/owner', { botId: st.botId }) : hd ? api('/api/dash/group-get', { botId: st.botId, h: hd }) : api('/api/dash/groups', { botId: st.botId });
       return p.then(function (r) {
         if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not ask the bot.', true); c.redraw(); }
       }).catch(function () {});
@@ -46,7 +46,7 @@
       if (s.st === 'done') { st.note = c.msg('Saved. The bot has applied it.'); st.draft = {}; st.saving = null; }
       else if (s.st === 'failed') { st.note = c.msg((s.note || 'The bot did not save it.') + ' Nothing was changed.', true); st.saving = null; }
     }
-    function open(botId) { st = { botId: botId, snap: null, hd: null, mod: 'overview', draft: {}, note: c.msg('Asking the bot for its groups…') }; c.redraw(); ask(); load(); }
+    function open(botId) { st = { botId: botId, snap: null, hd: owner ? 'owner' : null, mod: owner ? 'status' : 'overview', draft: {}, note: c.msg(owner ? 'Asking the bot for its settings…' : 'Asking the bot for its groups…') }; c.redraw(); ask(st.hd); load(); }
     function close() { st = null; }
     function tick() {   // called every few seconds while the page is open
       if (!st) return;
@@ -125,7 +125,7 @@
         var why = problem(set);
         if (why) { st.note = c.msg(why, true); return c.redraw(); }
         st.note = c.msg('Sent. The bot is saving it… this can take a few seconds.');
-        api('/api/dash/group-set', { botId: st.botId, h: st.hd, set: set }).then(function (r) {
+        api(owner ? '/api/dash/owner-set' : '/api/dash/group-set', owner ? { botId: st.botId, set: set } : { botId: st.botId, h: st.hd, set: set }).then(function (r) {
           if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not save.', true); return c.redraw(); }
           st.saving = r.json.id; c.redraw(); load();
         }).catch(function () { st.note = c.msg('Could not reach the site. Try again.', true); c.redraw(); });
@@ -166,7 +166,7 @@
     function groupPage() {
       var s = st.snap, g = cur(), m = manifest(), out = [];
       var listed = (s.list || []).filter(function (x) { return x.h === st.hd; })[0];
-      out.push(el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: '← All groups', onclick: function () { if (dirtyKeys().length && !window.confirm('Leave without saving your changes?')) return; st.hd = null; st.draft = {}; st.note = null; c.redraw(); load(); } })));
+      out.push(el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: owner ? '← Back to the bot' : '← All groups', onclick: function () { if (dirtyKeys().length && !window.confirm('Leave without saving your changes?')) return; if (owner) return c.back(); st.hd = null; st.draft = {}; st.note = null; c.redraw(); load(); } })));
       if (!s.online) out.push(c.msg('The bot is offline, so changes are not possible. This page updates by itself when it is back.', true));
       else if (!s.control || s.paused || !s.remote) out.push(c.msg('Remote control is off for this bot, so changes are not possible.', true));
       if (st.note) out.push(st.note);
@@ -190,6 +190,8 @@
       if (!st) return [];
       var back = el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: '← Back to the bot', onclick: c.back }));
       if (st.hd && st.snap && st.snap.supported) return groupPage();
+      if (owner && st.snap && !st.snap.supported) return [back, c.msg('Update the bot to version 2.2.4 or newer to change its settings here. It is on ' + (st.snap.version || 'an unknown version') + ' now.', true)];
+      if (owner) return [back, st.note || c.msg('Loading…')];
       return [back].concat(picker());
     }
     return { open: open, close: close, tick: tick, render: render, active: function () { return !!st; }, _: function () { return st; } };

@@ -6,7 +6,7 @@
 // size, never a group id, a member list or a member number. What it holds is kept in memory only: after a restart of the site the page
 // simply asks the bot again. Every snapshot carries the time it was taken, and the page shows it.
 const TYPES = ['toggle', 'select', 'number', 'text', 'words'];
-const GROUP_CMDS = ['groups', 'group.get', 'group.set'];
+const GROUP_CMDS = ['groups', 'group.get', 'group.set', 'owner.get', 'owner.set'];
 const reH = /^[0-9a-f]{16}$/;
 const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, ' ').trim().slice(0, n);
 
@@ -57,11 +57,19 @@ function cleanValues(man, vals) {
 function createGroups(h) {
   const { now } = h;
   const snaps = new Map();   // botId -> { at, on, manifest, list: [{h,name,size}], groups: Map(handle -> { at, name, size, botAdmin, values }), set: Map(handle -> { id, st, note, at }) }
-  const snapOf = (botId) => { let s = snaps.get(botId); if (!s) { s = { at: 0, on: true, manifest: null, list: [], groups: new Map(), set: new Map(), asked: 0 }; snaps.set(botId, s); } return s; };
+  const snapOf = (botId) => { let s = snaps.get(botId); if (!s) { s = { at: 0, on: true, manifest: null, list: [], groups: new Map(), set: new Map(), asked: 0, owner: { at: 0, manifest: null, values: {}, set: null } }; snaps.set(botId, s); } return s; };
 
   // the bot answered a group command
   function onResult(rec, c, b) {
     const s = snapOf(rec.id), d = b && b.data && typeof b.data === 'object' ? b.data : {};
+    if (c.type === 'owner.get' || c.type === 'owner.set') {
+      const o = s.owner;
+      if (!b.ok) { if (c.type === 'owner.set') o.set = { id: c.id, st: 'failed', note: txt(b.error || 'It did not work.', 120), at: now() }; return; }
+      const man = cleanManifest(d.manifest); if (man) o.manifest = man;
+      if (o.manifest && d.values) o.values = cleanValues(o.manifest, d.values);
+      o.at = now(); if (c.type === 'owner.set') o.set = { id: c.id, st: 'done', note: '', at: now() };
+      return;
+    }
     if (!b.ok) { if (c.type === 'group.set' && c.args && reH.test(String(c.args.h))) s.set.set(c.args.h, { id: c.id, st: 'failed', note: txt(b.error || 'It did not work.', 120), at: now() }); return; }
     if (c.type === 'groups') {
       const man = cleanManifest(d.manifest); if (man) s.manifest = man;
@@ -116,8 +124,32 @@ function createGroups(h) {
     if (r.status === 200) s.set.set(hd, { id: r.json.id, st: 'sent', note: '', at: now() });
     return r;
   }
+  // the owner's own settings page uses the same form, shaped like a group with one fixed handle
+  function ownerView(rec) {
+    const s = snapOf(rec.id), o = s.owner;
+    return { at: o.at, on: true, manifest: o.manifest, list: [], now: now(), asked: s.asked, group: o.at && o.manifest ? { h: 'owner', name: 'Bot settings', size: 0, botAdmin: true, at: o.at, values: o.values } : null, set: o.set };
+  }
+  function ownerRefresh(rec) {
+    const s = snapOf(rec.id), t = now();
+    if (t - (s.ownerAt || 0) < 1500) return { status: 200, json: { ok: true } };
+    s.ownerAt = t;
+    if (h.pendingReads(rec) >= 4) return { status: 429, error: 'Wait a moment.' };
+    ask(rec, 'owner.get', {});
+    return { status: 200, json: { ok: true } };
+  }
+  function ownerSet(rec, acct, dev, values) {
+    const o = snapOf(rec.id).owner;
+    if (!o.manifest) return { status: 400, error: 'Open the page again first.' };
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return { status: 400, error: 'Nothing to save.' };
+    const fm = fieldMap(o.manifest), keys = Object.keys(values), clean = {};
+    if (!keys.length || keys.length > 20) return { status: 400, error: 'Nothing to save.' };
+    for (const k of keys) { const f = Object.prototype.hasOwnProperty.call(fm, k) ? fm[k] : null; const v = f ? cleanValue(f, values[k]) : undefined; if (v === undefined) return { status: 400, error: 'One of the values is not allowed. Nothing was saved.' }; clean[k] = v; }
+    const r = h.sendWrite(rec, acct, dev, 'owner.set', { set: clean }, `bot settings: ${keys.join(', ')}`.slice(0, 120));
+    if (r.status === 200) o.set = { id: r.json.id, st: 'sent', note: '', at: now() };
+    return r;
+  }
   const forget = (botId) => { snaps.delete(botId); };
-  return { onResult, view, refresh, get, set, forget, GROUP_CMDS, _: { snaps } };
+  return { onResult, view, refresh, get, set, ownerView, ownerRefresh, ownerSet, forget, GROUP_CMDS, _: { snaps } };
 }
 
 module.exports = { createGroups, cleanManifest, cleanValue, cleanValues, GROUP_CMDS };

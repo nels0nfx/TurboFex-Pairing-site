@@ -231,17 +231,17 @@ function createCtl(h) {
 
   // ---------- group pages (dashgroups.js) ----------
   const verNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '')); return m ? (+m[1]) * 1e6 + (+m[2]) * 1e3 + (+m[3]) : 0; };
-  function gate(rec) {
+  function gate(rec, minVer) {
     if (!controlOpen()) return { status: 403, error: 'Remote control is switched off on this site.' };
     if (rec.paused) return { status: 409, error: 'Remote control is paused for this bot. Switch it on first.' };
     if (!rec.at || now() - rec.at > ONLINE_MS) return { status: 409, error: 'The bot is offline right now. Try again when it is online.' };
     if (rec.remote === false) return { status: 409, error: 'Remote control is switched off on the bot. Send the dashboard command in WhatsApp with "remote on".' };
-    if (verNum(rec.v) < 2002002) return { status: 409, error: 'Update the bot to version 2.2.2 or newer to manage groups.' };
+    if (verNum(rec.v) < (minVer || 2002002)) return { status: 409, error: minVer ? 'Update the bot to version 2.2.4 or newer to change its settings here.' : 'Update the bot to version 2.2.2 or newer to manage groups.' };
     return null;
   }
   const pendingReads = (rec) => [...cmds.values()].filter((c) => c.bot === rec.id && !c.acct && GROUP_CMDS.includes(c.type) && (c.st === 'queued' || c.st === 'sent') && c.exp > now()).length;
   function sendWrite(rec, acct, dev, type, args, info) {
-    const bad = gate(rec); if (bad) return bad;
+    const bad = gate(rec, type.startsWith('owner.') ? 2002004 : 0); if (bad) return bad;
     const t = now(), recent = [...cmds.values()].filter((c) => c.bot === rec.id && c.acct && t - c.cr < 60000).length;
     if (recent >= 10) return { status: 429, error: 'Too many actions. Wait a minute.' };
     if (pending(rec).length >= 3) return { status: 429, error: 'Wait for the current actions to finish.' };
@@ -256,6 +256,9 @@ function createCtl(h) {
     refresh: (rec, hd) => gate(rec) || gr.refresh(rec, hd),
     get: (rec, hd) => gate(rec) || gr.get(rec, hd),
     set: (rec, acct, dev, hd, values) => gr.set(rec, acct, dev, hd, values),
+    ownerView: (rec) => { rec.watch = now(); return { status: 200, json: { ...gr.ownerView(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= 2002004 } }; },
+    ownerRefresh: (rec) => { const bad = gate(rec, 2002004); return bad || gr.ownerRefresh(rec); },
+    ownerSet: (rec, acct, dev, values) => gr.ownerSet(rec, acct, dev, values),
   };
 
   function forget(botId) { gr.forget(botId); queue.delete(botId); const w = waiters.get(botId); if (w) w.finish([]); pollLog.delete(botId); for (const [k, c] of cmds) if (c.bot === botId) cmds.delete(k); }

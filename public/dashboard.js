@@ -5,7 +5,7 @@
   'use strict';
   var box = document.getElementById('dash'), title = document.getElementById('dh-title'), lead = document.getElementById('dh-lead');
   var tab = 'bots', data = null, timer = null, notice = null;
-  var G = null;   // group pages (dashboard-groups.js)
+  var G = null, O = null;   // group pages and the owner's settings page (dashboard-groups.js)
   var view = 'list', botId = null, bd = null, draft = {}, waitId = null, botMsg = null, busy = false;
 
   function el(tag, attrs) {
@@ -166,12 +166,17 @@
     if (!G) G = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, back: function () { G.close(); view = 'bot'; loadBot(); }, signedOut: function () { G.close(); data = { signedIn: false }; view = 'list'; render(); } });
     view = 'groups'; G.open(botId); renderGroups();
   }
-  function renderGroups() {
-    if (view !== 'groups' || !G) return;
-    head('Groups', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage groups');
-    show.apply(null, G.render());
+  function openOwner() {
+    if (!O) O = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, back: function () { O.close(); view = 'bot'; loadBot(); }, signedOut: function () { O.close(); data = { signedIn: false }; view = 'list'; render(); } }, { owner: true });
+    view = 'owner'; O.open(botId); renderGroups();
   }
-  function backToList() { if (G) G.close(); view = 'list'; botId = null; bd = null; load(); }
+  function renderGroups() {
+    var X = view === 'owner' ? O : G;
+    if ((view !== 'groups' && view !== 'owner') || !X) return;
+    head(view === 'owner' ? 'Bot settings' : 'Groups', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage');
+    show.apply(null, X.render());
+  }
+  function backToList() { if (G) G.close(); if (O) O.close(); view = 'list'; botId = null; bd = null; load(); }
   function resultText(c) {
     var r = c.res || {};
     if (c.type === 'update' && r.state === 'uptodate') return 'You are up to date' + (r.current ? ' (v' + r.current + ').' : '.');
@@ -261,6 +266,9 @@
     } })));
     parts.push(form);
 
+    parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Bot settings' }), el('p', { text: 'Status automation and how the bot answers. Your keys and passwords are never shown or changed here.' }),
+      el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open settings', disabled: b.online ? null : 'disabled', onclick: openOwner }))));
+
     parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Groups' }), el('p', { text: 'Manage the welcome message, link and word filters and spam protection for each group the bot is in. Only group names are shown here, never members.' }),
       el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Manage groups', disabled: b.online ? null : 'disabled', onclick: openGroups }))));
 
@@ -289,7 +297,7 @@
   function render() {
     if (!data || !data.signedIn) return viewSignedOut();
     if (view === 'bot') return renderBot();
-    if (view === 'groups') return renderGroups();
+    if (view === 'groups' || view === 'owner') return renderGroups();
     head('My bots', 'Signed in as ' + (data.account.methods[0] ? data.account.methods[0].label : 'you') + '.');
     var parts = [notice, tabs()].concat(tab === 'account' ? viewAccount() : viewBots());
     show.apply(null, parts);
@@ -316,6 +324,7 @@
   timer = setInterval(function () {
     if (document.hidden || !data || !data.signedIn) return;
     if (view === 'groups' && G) { G.tick(); return; }
+    if (view === 'owner' && O) { O.tick(); return; }
     if (view === 'bot') { var a = document.activeElement; if (a && box.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT')) return; loadBot(); return; }
     if (tab === 'bots') api('/api/dash/me').then(function (r) { if (r.ok && r.json.signedIn) { data = r.json; render(); } }).catch(function () {});
   }, 4000);
