@@ -133,6 +133,17 @@
       var undo = el('button', { class: 'dh-btn', type: 'button', text: 'Discard', onclick: function () { st.draft = {}; st.note = null; c.redraw(); } });
       return el('div', { class: 'dh-bar' + (n ? ' show' : ''), id: 'dh-bar', role: 'region', 'aria-label': 'Unsaved changes' }, el('span', { id: 'dh-bar-t', text: n ? 'You have unsaved changes (' + n + ').' : '' }), el('div', { class: 'dh-btns' }, undo, save));
     }
+    var KIND = { delete: 'Message deleted', warn: 'Member warned', remove: 'Member removed', failed: 'Could not remove a member' };
+    function feed() {
+      var g = cur(), l = g && g.log, out = [];
+      if (!l) return [c.msg('No activity has been read yet. It appears after the next refresh.')];
+      var w = l.week;
+      out.push(el('div', { class: 'dh-facts' }, c.fact('Deleted (7 days)', String(w.delete)), c.fact('Warned', String(w.warn)), c.fact('Removed', String(w.remove))));
+      if (w.failed) out.push(c.msg('The bot could not remove someone ' + w.failed + ' time(s) this week. It usually needs to be made an admin.', true));
+      out.push(el('h3', { class: 'dh-h3', text: 'Latest' }));
+      out.push(l.items.length ? el('ul', { class: 'dh-list' }, l.items.map(function (e) { return el('li', null, el('span', { text: KIND[e.k] + (e.r ? ' · ' + e.r : '') }), el('small', { text: c.ago(e.t, st.snap.now) })); })) : el('p', { text: 'Nothing yet. The log starts when the bot is updated and keeps 30 days. It never stores who it was.' }));
+      return out;
+    }
     function overview() {
       var g = cur(), m = manifest();
       var out = [el('div', { class: 'dh-facts' }, c.fact('Members', String(g.size)), c.fact('Bot is admin', g.botAdmin ? 'Yes' : 'No'), c.fact('Last read', c.ago(g.at, st.snap.now)))];
@@ -180,6 +191,7 @@
       var mod = m.modules.filter(function (x) { return x.id === st.mod; })[0] || m.modules[0];
       var body = el('div', { class: 'dh-card dh-main' }, el('h2', { text: mod.id === 'overview' ? g.name : mod.title }), el('p', { text: mod.about }));
       if (mod.id === 'overview') overview().forEach(function (n) { body.appendChild(n); });
+      else if (mod.feed) feed().forEach(function (n) { body.appendChild(n); });
       else mod.fields.forEach(function (f) { body.appendChild(fieldRow(f)); });
       out.push(el('div', { class: 'dh-groupwrap' }, side, body));
       out.push(el('p', { class: 'dh-small', text: 'Read ' + c.ago(g.at, s.now) + '. A change made in WhatsApp shows here within a few seconds.' }));

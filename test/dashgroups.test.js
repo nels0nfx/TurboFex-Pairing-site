@@ -309,3 +309,30 @@ test('the front end has the owner mode and the Bot settings card', () => {
   assert.ok(d.includes("text: 'Bot settings'") && d.includes('owner: true'));
   assert.ok(!/innerHTML/.test(g + d));
 });
+
+// ---------- v3.44.0: the anonymous activity log ----------
+test('the activity tab: the log comes with group.get, is cleaned, and has no member data', async () => {
+  const man = JSON.parse(JSON.stringify(MANIFEST)); man.modules.push({ id: 'activity', title: 'Activity', about: 'x', fields: [], feed: true });
+  const state = { values: { ...VALUES } };
+  const { s, key, cookie, botId } = await setup();
+  try {
+    const log = { items: [{ t: 1700000000000, k: 'warn', r: 'sending a link' }, { t: 1, k: 'evil', r: 'x' }, { t: 'no', k: 'warn', r: 'y' }, { t: 1700000001000, k: 'remove', r: 'z'.repeat(200), member: '+2347012345678' }], week: { delete: 3, warn: 'x', remove: 1, failed: -1 } };
+    const ans = (p) => p.t === 'groups' ? { ok: true, data: { on: true, manifest: man, list: LIST } } : p.t === 'group.get' ? { ok: true, data: { h: p.a.h, name: 'Family', size: 4, botAdmin: true, values: state.values, log } } : standard(state)(p);
+    await post(s, cookie, '/api/dash/groups', { botId }); await botRound(s, key, ans);
+    await post(s, cookie, '/api/dash/group-get', { botId, h: H }); await botRound(s, key, ans);
+    const v = (await get(s, cookie, `/api/dash/groups/${botId}/${H}`)).json;
+    assert.ok(v.manifest.modules.find((m) => m.id === 'activity' && m.feed === true));
+    assert.deepStrictEqual(v.group.log.items.map((e) => e.k), ['warn', 'remove']);
+    assert.ok(v.group.log.items[1].r.length <= 60);
+    assert.deepStrictEqual(v.group.log.week, { delete: 3, warn: 0, remove: 1, failed: 0 });
+    assert.ok(!JSON.stringify(v.group.log).includes('2347'));
+    // a later save keeps the log that was read
+    await post(s, cookie, '/api/dash/group-set', { botId, h: H, set: { welcome: true } }); await botRound(s, key, ans);
+    assert.strictEqual((await get(s, cookie, `/api/dash/groups/${botId}/${H}`)).json.group.log.items.length, 2);
+  } finally { s.close(); }
+});
+
+test('only the activity module can be a feed', () => {
+  const m = cleanManifest({ v: 1, modules: [{ id: 'other', title: 'x', about: '', feed: true, fields: [{ key: 'a', type: 'toggle', label: 'A' }] }, { id: 'activity', title: 'Activity', about: '', feed: true, fields: [] }] });
+  assert.strictEqual(m.modules[0].feed, undefined); assert.strictEqual(m.modules[1].feed, true);
+});

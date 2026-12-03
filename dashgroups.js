@@ -28,7 +28,9 @@ function cleanManifest(m) {
       if (!o.label) continue;
       fields.push(o);
     }
-    mods.push({ id: x.id, title: txt(x.title, 40) || x.id, about: txt(x.about, 140), fields });
+    const mod = { id: x.id, title: txt(x.title, 40) || x.id, about: txt(x.about, 140), fields };
+    if (x.feed === true && x.id === 'activity') mod.feed = true;
+    mods.push(mod);
   }
   return mods.length ? { v: 1, modules: mods } : null;
 }
@@ -52,6 +54,16 @@ function cleanValues(man, vals) {
   const out = {}, fm = fieldMap(man);
   if (vals && typeof vals === 'object') for (const k of Object.keys(fm)) { if (!Object.prototype.hasOwnProperty.call(vals, k)) continue; const v = cleanValue(fm[k], vals[k]); if (v !== undefined) out[k] = v; }
   return out;
+}
+
+const LOG_KINDS = ['delete', 'warn', 'remove', 'failed'];
+// the anonymous activity log of a group: only a time, a kind and a short rule name
+function cleanLog(l) {
+  if (!l || typeof l !== 'object') return null;
+  const items = (Array.isArray(l.items) ? l.items : []).slice(0, 30).filter((e) => e && LOG_KINDS.includes(e.k) && Number.isFinite(e.t) && e.t > 0).map((e) => ({ t: Math.floor(e.t), k: e.k, r: txt(e.r, 60) }));
+  const week = {};
+  for (const k of LOG_KINDS) { const n = l.week && l.week[k]; week[k] = Number.isInteger(n) && n >= 0 && n < 1e6 ? n : 0; }
+  return { items, week };
 }
 
 function createGroups(h) {
@@ -79,7 +91,7 @@ function createGroups(h) {
     } else if ((c.type === 'group.get' || c.type === 'group.set') && s.manifest && reH.test(String(d.h || (c.args && c.args.h)))) {
       const hd = String(d.h || c.args.h), old = s.groups.get(hd) || {};
       const values = d.values ? cleanValues(s.manifest, d.values) : old.values || {};
-      s.groups.set(hd, { at: now(), name: d.name !== undefined ? txt(d.name, 100) : old.name || '', size: Number.isInteger(d.size) ? d.size : old.size || 0, botAdmin: d.botAdmin !== undefined ? !!d.botAdmin : !!old.botAdmin, values });
+      s.groups.set(hd, { at: now(), name: d.name !== undefined ? txt(d.name, 100) : old.name || '', size: Number.isInteger(d.size) ? d.size : old.size || 0, botAdmin: d.botAdmin !== undefined ? !!d.botAdmin : !!old.botAdmin, values, log: d.log !== undefined ? cleanLog(d.log) : old.log || null });
       if (c.type === 'group.set') s.set.set(hd, { id: c.id, st: 'done', note: '', at: now() });
     }
   }
@@ -152,4 +164,4 @@ function createGroups(h) {
   return { onResult, view, refresh, get, set, ownerView, ownerRefresh, ownerSet, forget, GROUP_CMDS, _: { snaps } };
 }
 
-module.exports = { createGroups, cleanManifest, cleanValue, cleanValues, GROUP_CMDS };
+module.exports = { createGroups, cleanLog, cleanManifest, cleanValue, cleanValues, GROUP_CMDS };
