@@ -3,8 +3,10 @@
 // The owner chose that these work straight from the dashboard. Every action is signed, audited and announced to the owner in WhatsApp
 // by the bot. A key value is only ever held in memory: it is wiped from the queue as soon as it has been signed for the bot, it is never
 // in the audit list, and a revealed key is dropped from memory after 30 seconds.
-const TOOLS_CMDS = ['tools.get', 'bc.start', 'bc.stop', 'keys.reveal', 'keys.set', 'keys.remove', 'reset.start', 'reset.undo'];
-const SECRET_CMDS = ['keys.set'];
+const TOOLS_CMDS = ['tools.get', 'bc.start', 'bc.stop', 'keys.reveal', 'keys.set', 'keys.remove', 'reset.start', 'reset.undo', 'backup.get', 'backup.preview', 'backup.apply'];
+const SECRET_CMDS = ['keys.set', 'backup.preview'];
+const FILE_MS = 60 * 1000;          // a downloaded backup waits this long for the browser, once, in memory only
+const CHANGES = ['changed', 'added', 'removed', 'back to default'];
 const KEY_RE = /^[A-Za-z0-9_:.\-]{8,200}$/;
 const NAME_RE = /^[a-z]{3,20}$/;
 const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, ' ').trim().slice(0, n);
@@ -13,7 +15,7 @@ const REVEAL_MS = 30 * 1000;
 
 function createTools(h) {
   const { now } = h;
-  const snaps = new Map();   // botId -> { at, bc, keys, reset, reveal, last }
+  const snaps = new Map();   // botId -> { at, bc, keys, reset, reveal, last, file, preview }
   const snapOf = (id) => { let s = snaps.get(id); if (!s) { s = { at: 0, bc: null, keys: [], reset: { active: false, undo: false }, reveal: null, last: null }; snaps.set(id, s); } return s; };
 
   function onResult(rec, c, b) {
@@ -26,6 +28,20 @@ function createTools(h) {
       s.reset = { active: !!(d.reset && d.reset.active), undo: !!(d.reset && d.reset.undo) };
       return;
     }
+    if (c.type === 'backup.get') {
+      const ok = b.ok && typeof d.b64 === 'string' && d.b64.length < 262144 && /^[A-Za-z0-9+/=]+$/.test(d.b64);
+      if (ok) s.file = { name: 'turbofex-settings-backup.json', b64: d.b64, size: int(d.size), at: now() };
+      else s.last = { id: c.id, type: c.type, st: 'failed', note: txt(b.error || 'It did not work.', 120), at: now() };
+      return;
+    }
+    if (c.type === 'backup.preview') {
+      if (b.ok && typeof d.code === 'string' && /^[0-9a-f]{6}$/.test(d.code)) {
+        s.preview = { code: d.code, at: now(), secs: Math.min(int(d.secs) || 120, 300), more: int(d.more), keys: d.keys == null ? null : int(d.keys),
+          items: (Array.isArray(d.items) ? d.items : []).slice(0, 60).filter((i) => i && CHANGES.includes(i.c)).map((i) => ({ n: txt(i.n, 30), c: i.c })) };
+      } else { s.preview = null; s.last = { id: c.id, type: c.type, st: 'failed', note: txt(b.error || 'It did not work.', 120), at: now() }; }
+      return;
+    }
+    if (c.type === 'backup.apply') s.preview = null;
     if (c.type === 'keys.reveal') {
       if (b.ok && typeof d.value === 'string' && KEY_RE.test(d.value) && NAME_RE.test(String(d.name))) s.reveal = { name: d.name, value: d.value, at: now() };
       else s.last = { id: c.id, type: c.type, st: 'failed', note: txt(b.error || 'It did not work.', 120), at: now() };
@@ -38,7 +54,9 @@ function createTools(h) {
   function view(rec) {
     const s = snapOf(rec.id);
     if (s.reveal && now() - s.reveal.at > REVEAL_MS) s.reveal = null;
-    return { at: s.at, bc: s.bc, keys: s.keys, reset: s.reset, reveal: s.reveal, last: s.last, now: now() };
+    if (s.file && now() - s.file.at > FILE_MS) s.file = null;
+    if (s.preview && now() - s.preview.at > s.preview.secs * 1000) s.preview = null;
+    return { at: s.at, bc: s.bc, keys: s.keys, reset: s.reset, reveal: s.reveal, last: s.last, file: s.file ? { size: s.file.size } : null, preview: s.preview, now: now() };
   }
   function refresh(rec) {
     const s = snapOf(rec.id), t = now();
@@ -52,13 +70,27 @@ function createTools(h) {
   // one action from the page; the body is checked here and again by the bot
   function act(rec, acct, dev, b) {
     const s = snapOf(rec.id), a = String(b.action || '');
-    const send = (type, args, info) => { const r = h.sendWrite(rec, acct, dev, type, args, info, h.MIN_TOOLS); if (r.status === 200) { s.last = { id: r.json.id, type, st: 'sent', note: '', at: now() }; s.askAt = 0; } return r; };
+    const send = (type, args, info) => { const r = h.sendWrite(rec, acct, dev, type, args, info, type.startsWith('backup.') ? h.MIN_BACKUP : h.MIN_TOOLS); if (r.status === 200) { s.last = { id: r.json.id, type, st: 'sent', note: '', at: now() }; s.askAt = 0; } return r; };
     if (a === 'bc-start') {
       const text = typeof b.text === 'string' ? b.text.replace(/\r/g, '').trim() : '';
       if (!text) return { status: 400, error: 'Write the message first.' };
       if (text.length > 1500) return { status: 400, error: 'Keep the message under 1500 characters.' };
       if (s.bc) return { status: 409, error: 'A broadcast is already running.' };
       return send('bc.start', { text }, `broadcast to all groups (${text.length} characters)`);
+    }
+    if (a === 'backup-get') { s.file = null; return send('backup.get', {}, 'backup download'); }
+    if (a === 'backup-preview') {
+      const text = typeof b.text === 'string' ? b.text : '';
+      if (!text.trim()) return { status: 400, error: 'Choose a backup file first.' };
+      if (text.length > 3500) return { status: 400, error: 'This backup is too big to restore from the dashboard. Restore it from WhatsApp instead.' };
+      s.preview = null;
+      return send('backup.preview', { text }, 'backup restore preview');
+    }
+    if (a === 'backup-apply') {
+      const code = String(b.code || '');
+      if (!s.preview || s.preview.code !== code) return { status: 409, error: 'The preview ran out. Choose the file again.' };
+      if (b.confirm !== 'RESTORE') return { status: 400, error: 'Type RESTORE to confirm.' };
+      return send('backup.apply', { code }, 'backup restored');
     }
     if (a === 'bc-stop') return send('bc.stop', {}, 'broadcast stop');
     if (a === 'reset-start') { if (s.reset.active) return { status: 409, error: 'A reset is already counting down.' }; return send('reset.start', {}, 'reset all settings'); }
@@ -75,6 +107,8 @@ function createTools(h) {
     return { status: 400, error: 'Unknown action.' };
   }
   const forget = (id) => { snaps.delete(id); };
-  return { onResult, view, refresh, act, forget, TOOLS_CMDS, SECRET_CMDS, _: { snaps } };
+  // the packed file, once: it is dropped from memory as soon as the browser has it
+  const takeFile = (rec) => { const s = snapOf(rec.id), f = s.file; s.file = null; return f && now() - f.at <= FILE_MS ? f : null; };
+  return { onResult, view, refresh, act, forget, takeFile, TOOLS_CMDS, SECRET_CMDS, _: { snaps } };
 }
 module.exports = { createTools, TOOLS_CMDS, SECRET_CMDS };

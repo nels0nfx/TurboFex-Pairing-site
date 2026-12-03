@@ -252,6 +252,17 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       res.setHeader('Cache-Control', 'no-store');
       return send(res, r.status, r.json || { error: r.error }), true;
     }
+    if (req.method === 'GET' && p.startsWith('/api/dash/backup/')) {   // /api/dash/backup/<botId>: the packed file, once
+      if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
+      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      const bid = p.slice(17), rec = reBot.test(bid) ? bots.get(bid) : null;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      const f = ctl.groups.backupFile(rec);
+      if (!f) return send(res, 404, { error: 'The file is not ready, or it was already downloaded. Ask for it again.' }), true;
+      let raw; try { raw = require('zlib').gunzipSync(Buffer.from(f.b64, 'base64'), { maxOutputLength: 8 * 1024 * 1024 }); } catch (e) { return send(res, 500, { error: 'The file could not be opened. Ask for it again.' }), true; }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="${f.name}"`, 'Cache-Control': 'no-store', 'Content-Length': raw.length, 'X-Content-Type-Options': 'nosniff' });
+      return res.end(raw), true;
+    }
     if (req.method === 'GET' && p.startsWith('/api/dash/owner/')) {   // /api/dash/owner/<botId>
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
       if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;

@@ -6,6 +6,10 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.46.0 - User dashboard, phase 5a (backup)
+- `dashtools.js` also handles `backup.get` (the bot's answer holds a gzip+base64 file: kept in memory in `snap.file` for 60 s and handed out ONCE by `GET /api/dash/backup/<bot>` as a no-store attachment), `backup.preview` (SECRET_CMDS: the restore text, which holds API keys, is wiped from the queue after signing; the page only gets names and a code) and `backup.apply` (code + the typed word RESTORE). Restore text is limited to 3500 characters because a signed command is limited to 8000 and quotes double. Needs bot v2.2.7 (`MIN_BACKUP` in dashctl.js). The undo is the existing `reset.undo`.
+- Front end: `backupCard()` in `public/dashboard-tools.js` reads the file in the browser, keeps only the settings a restore may touch, sends them, shows the preview, asks for RESTORE.
+
 ## v3.45.0 - User dashboard, phase 4c (owner tools)
 - Owner decisions: broadcast starts from the dashboard without a WhatsApp confirm; API keys can be shown and changed on the page; reset allowed with the countdown + Undo; chatbot fields on the settings page.
 - `dashtools.js`: snapshot per bot in memory (keys masked, broadcast progress, reset state); routes `GET /api/dash/tools/<bot>` (no-store), `POST /api/dash/tools`, `POST /api/dash/tools-do`; commands need bot >= 2.2.6 (2002006). Secrets: `keys.set` args are wiped right after signing (dashctl `take`) and on expiry/result; a revealed key lives 30 s in memory; the audit note never has a value. Front end `public/dashboard-tools.js` (key typed in a password field).

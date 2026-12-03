@@ -455,3 +455,79 @@ test('the owner tools script is served, text only, and listed in the page', asyn
     assert.ok(js.includes("type: 'password'"), 'a key is typed into a password field');
   } finally { s.close(); }
 });
+
+// ---------- v3.46.0: backup (download, restore preview and confirm) ----------
+const zlib = require('zlib');
+const BFILE = JSON.stringify({ __bot: { mode: 'public', auto: { apikeys: { gemini: SECRET } } } });
+const bans = (st) => (p) => {
+  if (p.t === 'tools.get') return { ok: true, data: { ...st, at: 1 } };
+  if (p.t === 'backup.get') return { ok: true, data: { name: 'x.json', size: BFILE.length, b64: zlib.gzipSync(Buffer.from(BFILE)).toString('base64') } };
+  if (p.t === 'backup.preview') { st.sawText = p.a.text; return { ok: true, data: { code: 'a1b2c3', items: [{ n: 'mode', c: 'changed' }, { n: 'key gemini', c: 'added' }, { n: '<b>x</b>', c: 'evil' }], more: 0, keys: 1, secs: 120 } }; }
+  if (p.t === 'backup.apply') { st.applied = p.a.code; return { ok: true, data: {} }; }
+  return { ok: true, data: {} };
+};
+test('backup: the file reaches the browser once, as a download, and is not kept', async () => {
+  const { s, key, cookie, botId, st } = await tsetup('2.2.7');
+  try {
+    assert.strictEqual((await tget(s, cookie, botId)).backup, true);
+    assert.strictEqual((await fetch(`${s.base}/api/dash/backup/${botId}`, { headers: { Cookie: cookie } })).status, 404, 'nothing yet');
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-get' })).status, 200);
+    const seen = await botRound(s, key, bans(st), '2.2.7'); assert.strictEqual(seen[0].t, 'backup.get');
+    let v = await tget(s, cookie, botId); assert.ok(v.file && !JSON.stringify(v).includes('H4sI'), 'the page only learns that a file waits');
+    const r = await fetch(`${s.base}/api/dash/backup/${botId}`, { headers: { Cookie: cookie } });
+    assert.strictEqual(r.status, 200); assert.ok(r.headers.get('content-disposition').includes('attachment')); assert.strictEqual(r.headers.get('cache-control'), 'no-store');
+    assert.strictEqual(await r.text(), BFILE);
+    assert.strictEqual((await fetch(`${s.base}/api/dash/backup/${botId}`, { headers: { Cookie: cookie } })).status, 404, 'only once');
+    assert.strictEqual((await tget(s, cookie, botId)).file, null);
+    assert.strictEqual((await fetch(`${s.base}/api/dash/backup/${botId}`)).status, 401);
+    const d = (await get(s, cookie, `/api/dash/bot/${botId}`)).json;
+    assert.ok(d.audit.some((e) => e.type === 'backup.get') && !JSON.stringify(d).includes('AIzaSy'));
+  } finally { s.close(); }
+});
+
+test('backup: restore needs the preview, its code and the word RESTORE; the text is not kept', async () => {
+  const { s, key, cookie, botId, st } = await tsetup('2.2.7');
+  try {
+    const text = JSON.stringify({ bot: { mode: 'public' }, auto: { apikeys: { gemini: SECRET } } });
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-apply', code: 'a1b2c3', confirm: 'RESTORE' })).status, 409, 'no preview yet');
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-preview', text: '' })).status, 400);
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-preview', text: 'x'.repeat(3501) })).status, 400);
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-preview', text })).status, 200);
+    const seen = await botRound(s, key, bans(st), '2.2.7'); assert.strictEqual(seen[0].a.text, text);
+    const d = (await get(s, cookie, `/api/dash/bot/${botId}`)).json;
+    assert.ok(!JSON.stringify(d).includes('AIzaSy'), 'not in the audit list');
+    const v = await tget(s, cookie, botId);
+    assert.deepStrictEqual(v.preview.items, [{ n: 'mode', c: 'changed' }, { n: 'key gemini', c: 'added' }], 'odd entries dropped');
+    assert.ok(!JSON.stringify(v).includes('AIzaSy'));
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-apply', code: 'a1b2c3', confirm: 'restore' })).status, 400);
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-apply', code: 'ffffff', confirm: 'RESTORE' })).status, 409);
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-apply', code: 'a1b2c3', confirm: 'RESTORE' })).status, 200);
+    assert.strictEqual((await botRound(s, key, bans(st), '2.2.7'))[0].t, 'backup.apply'); assert.strictEqual(st.applied, 'a1b2c3');
+    assert.strictEqual((await tget(s, cookie, botId)).preview, null);
+    assert.ok(!fs.readdirSync(s.dataDir, { recursive: true }).some((f) => { try { return fs.readFileSync(path.join(s.dataDir, f), 'utf8').includes('AIzaSyABCDEF'); } catch (err) { return false; } }), 'not on disk');
+  } finally { s.close(); }
+});
+
+test('backup: older bots, other accounts and the paused state are refused', async () => {
+  const old = await tsetup('2.2.6');
+  try {
+    assert.strictEqual((await tget(old.s, old.cookie, old.botId)).backup, false);
+    assert.strictEqual((await tdo(old.s, old.cookie, old.botId, { action: 'backup-get' })).status, 409);
+  } finally { old.s.close(); }
+  const { s, cookie, botId } = await tsetup('2.2.7');
+  try {
+    const key2 = await newBot(s, OTHER), cookie2 = await login(s, key2);
+    assert.strictEqual((await fetch(`${s.base}/api/dash/backup/${botId}`, { headers: { Cookie: cookie2 } })).status, 404);
+    assert.strictEqual((await tdo(s, cookie2, botId, { action: 'backup-get' })).status, 404);
+    await post(s, cookie, '/api/dash/pause', { botId, paused: true });
+    assert.strictEqual((await tdo(s, cookie, botId, { action: 'backup-get' })).status, 409);
+  } finally { s.close(); }
+});
+
+test('backup: the file in the page script and the card exist', async () => {
+  const s = await boot();
+  try {
+    const js = await (await fetch(s.base + '/dashboard-tools.js')).text();
+    assert.ok(js.includes('backupCard') && js.includes('RESTORE') && !js.includes('innerHTML'));
+  } finally { s.close(); }
+});

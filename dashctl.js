@@ -233,13 +233,13 @@ function createCtl(h) {
 
   // ---------- group pages (dashgroups.js) ----------
   const verNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '')); return m ? (+m[1]) * 1e6 + (+m[2]) * 1e3 + (+m[3]) : 0; };
-  const MIN_TOOLS = 2002006;
+  const MIN_TOOLS = 2002006, MIN_BACKUP = 2002007;
   function gate(rec, minVer) {
     if (!controlOpen()) return { status: 403, error: 'Remote control is switched off on this site.' };
     if (rec.paused) return { status: 409, error: 'Remote control is paused for this bot. Switch it on first.' };
     if (!rec.at || now() - rec.at > ONLINE_MS) return { status: 409, error: 'The bot is offline right now. Try again when it is online.' };
     if (rec.remote === false) return { status: 409, error: 'Remote control is switched off on the bot. Send the dashboard command in WhatsApp with "remote on".' };
-    if (verNum(rec.v) < (minVer || 2002002)) return { status: 409, error: minVer === MIN_TOOLS ? 'Update the bot to version 2.2.6 or newer to use the owner tools.' : minVer ? 'Update the bot to version 2.2.4 or newer to change its settings here.' : 'Update the bot to version 2.2.2 or newer to manage groups.' };
+    if (verNum(rec.v) < (minVer || 2002002)) return { status: 409, error: minVer === MIN_BACKUP ? 'Update the bot to version 2.2.7 or newer to use backups here.' : minVer === MIN_TOOLS ? 'Update the bot to version 2.2.6 or newer to use the owner tools.' : minVer ? 'Update the bot to version 2.2.4 or newer to change its settings here.' : 'Update the bot to version 2.2.2 or newer to manage groups.' };
     return null;
   }
   const pendingReads = (rec) => [...cmds.values()].filter((c) => c.bot === rec.id && !c.acct && (GROUP_CMDS.includes(c.type) || c.type === 'tools.get') && (c.st === 'queued' || c.st === 'sent') && c.exp > now()).length;
@@ -252,15 +252,16 @@ function createCtl(h) {
     ev('dash.cmd.queued', { type: c.type, numm: rec.l });
     return { status: 200, json: { ok: true, id: c.id } };
   }
-  const tl = createTools({ now, enqueue: (rec, type, args, acct, dev) => enqueue(rec, type, args, acct, dev), pendingReads: (rec) => pendingReads(rec), sendWrite, MIN_TOOLS });
+  const tl = createTools({ now, enqueue: (rec, type, args, acct, dev) => enqueue(rec, type, args, acct, dev), pendingReads: (rec) => pendingReads(rec), sendWrite, MIN_TOOLS, MIN_BACKUP });
   const gr = createGroups({ now, enqueue: (rec, type, args, acct, dev) => enqueue(rec, type, args, acct, dev), pendingReads, sendWrite });
   // the page's calls; a read first checks the same gate as a write
   const groupsApi = {
     view: (rec, hd) => { rec.watch = now(); return { status: 200, json: { ...gr.view(rec, hd), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= 2002002 } }; },
     refresh: (rec, hd) => gate(rec) || gr.refresh(rec, hd),
-    toolsView: (rec) => { rec.watch = now(); return { status: 200, json: { ...tl.view(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= MIN_TOOLS } }; },
+    toolsView: (rec) => { rec.watch = now(); return { status: 200, json: { ...tl.view(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= MIN_TOOLS, backup: verNum(rec.v) >= MIN_BACKUP } }; },
     toolsRefresh: (rec) => gate(rec, MIN_TOOLS) || tl.refresh(rec),
     toolsAct: (rec, acct, dev, b) => tl.act(rec, acct, dev, b),
+    backupFile: (rec) => tl.takeFile(rec),
     get: (rec, hd) => gate(rec) || gr.get(rec, hd),
     set: (rec, acct, dev, hd, values) => gr.set(rec, acct, dev, hd, values),
     ownerView: (rec) => { rec.watch = now(); return { status: 200, json: { ...gr.ownerView(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= 2002004 } }; },

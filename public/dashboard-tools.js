@@ -1,4 +1,4 @@
-/* Dashboard, owner tools (v3.45.0): broadcast, API keys, reset. Loaded before dashboard.js, which passes in its helpers.
+/* Dashboard, owner tools (v3.45.0, backup v3.46.0): broadcast, API keys, reset, backup. Loaded before dashboard.js, which passes in its helpers.
    Everything is put on the page as text. A key typed here is sent once to the site, which hands it to the bot and forgets it;
    a key that is shown stays on the page for 30 seconds. */
 (function () {
@@ -84,9 +84,62 @@
       if (s.reset.active) { card.appendChild(c.msg('A reset is counting down…')); btns.appendChild(el('button', { class: 'dh-btn main', type: 'button', text: 'Undo (stop it)', disabled: dis(), onclick: function () { act({ action: 'reset-undo' }, 'Asked the bot to stop it.'); } })); }
       else {
         btns.appendChild(c.sure('Reset all settings', 'Tap again to start the countdown', 'bad', function () { act({ action: 'reset-start' }, 'The countdown has started. You can undo it for a few seconds.'); }));
-        if (s.reset.undo) btns.appendChild(el('button', { class: 'dh-btn', type: 'button', text: 'Undo the last reset', disabled: dis(), onclick: function () { act({ action: 'reset-undo' }, 'Asked the bot to bring the old settings back.'); } }));
+        if (s.reset.undo) btns.appendChild(el('button', { class: 'dh-btn', type: 'button', text: 'Undo the last reset or restore', disabled: dis(), onclick: function () { act({ action: 'reset-undo' }, 'Asked the bot to bring the old settings back.'); } }));
       }
       card.appendChild(btns);
+      return card;
+    }
+
+    // ---------- backup (v3.46.0) ----------
+    // the settings a restore may touch; the bot checks every value again and ignores the rest
+    var RESTORE_KEYS = ['mode', 'prefix', 'noPrefix', 'anticall', 'autoUpdate', 'cmdReact', 'guard', 'linkPreview', 'rate', 'region', 'restartMsg', 'sticker', 'status', 'watch', 'watermark'];
+    function readBackup(file) {
+      if (!file) return;
+      if (file.size > 3 * 1024 * 1024) { st.note = c.msg('That file is too big to be a TurboFex backup.', true); return c.redraw(); }
+      var fr = new FileReader();
+      fr.onload = function () {
+        var j, out = { bot: {}, auto: {} }, src, k;
+        try { j = JSON.parse(String(fr.result)); } catch (e) { j = null; }
+        if (!j || typeof j !== 'object' || Array.isArray(j)) { st.note = c.msg('That file is not a TurboFex backup.', true); return c.redraw(); }
+        src = j.__bot && typeof j.__bot === 'object' ? j.__bot : j;
+        for (k = 0; k < RESTORE_KEYS.length; k++) if (src[RESTORE_KEYS[k]] !== undefined) out.bot[RESTORE_KEYS[k]] = src[RESTORE_KEYS[k]];
+        if (src.auto && typeof src.auto === 'object' && !Array.isArray(src.auto)) for (k in src.auto) if (k !== 'pmAllow') out.auto[k] = src.auto[k];
+        var text = JSON.stringify(out);
+        if (text === '{"bot":{},"auto":{}}') { st.note = c.msg('There are no bot settings in that file.', true); return c.redraw(); }
+        if (text.length > 3500) { st.note = c.msg('The settings in that file are too big to restore from the dashboard. Restore it from WhatsApp instead.', true); return c.redraw(); }
+        st.confirm = ''; act({ action: 'backup-preview', text: text }, 'Checking the backup with the bot…');
+      };
+      fr.onerror = function () { st.note = c.msg('Could not read that file.', true); c.redraw(); };
+      fr.readAsText(file);
+    }
+    function backupCard() {
+      var s = st.snap, card = el('div', { class: 'dh-card' }, el('h2', { text: 'Backup' }),
+        el('p', { text: 'Download the bot\'s saved settings as a file, or put the bot settings back from a backup. The file holds your API keys, so keep it private. A restore never replaces group settings, owners, reminders or the login, and it can be undone for 10 minutes.' }));
+      if (!s.backup) { card.appendChild(c.msg('Update the bot to version 2.2.7 or newer to use backups here.', true)); return card; }
+      var btns = el('div', { class: 'dh-btns' });
+      if (s.file) {
+        btns.appendChild(el('a', { class: 'dh-btn main', href: '/api/dash/backup/' + st.botId, download: 'turbofex-settings-backup.json', text: 'Save the backup file', onclick: function () { setTimeout(load, 1500); } }));
+      } else {
+        btns.appendChild(el('button', { class: 'dh-btn main', type: 'button', text: 'Download backup', disabled: dis(), onclick: function () { act({ action: 'backup-get' }, 'The bot is preparing the file…'); } }));
+      }
+      card.appendChild(btns);
+      var pick = el('input', { class: 'dh-input', type: 'file', accept: '.json,application/json', 'aria-label': 'Choose a backup file', disabled: dis() });
+      pick.addEventListener('change', function () { readBackup(pick.files && pick.files[0]); });
+      card.appendChild(el('div', { class: 'dh-field' }, el('b', { text: 'Restore from a backup' }), pick));
+      var pv = s.preview;
+      if (pv) {
+        var list = el('ul', { class: 'dh-list' });
+        if (!pv.items.length) list.appendChild(el('li', { text: 'Nothing would change.' }));
+        pv.items.forEach(function (i) { list.appendChild(el('li', { text: i.n + ': ' + i.c })); });
+        if (pv.more) list.appendChild(el('li', { text: 'and ' + pv.more + ' more' }));
+        var inp = el('input', { class: 'dh-input', type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Type RESTORE to confirm', placeholder: 'Type RESTORE', maxlength: '10' }); inp.value = st.confirm || '';
+        inp.addEventListener('input', function () { st.confirm = inp.value; });
+        card.appendChild(el('div', { class: 'dh-field' }, el('b', { text: 'This restore would change:' }), list, el('small', { text: 'Values are not shown here. Type RESTORE to go ahead. This preview runs out after a couple of minutes.' }), inp,
+          el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn bad', type: 'button', text: 'Restore these settings', disabled: dis(), onclick: function () {
+            if ((inp.value || '').trim() !== 'RESTORE') { st.note = c.msg('Type RESTORE to confirm.', true); return c.redraw(); }
+            act({ action: 'backup-apply', code: pv.code, confirm: 'RESTORE' }, 'Restoring the settings…').then(function () { st.confirm = ''; });
+          } }))));
+      }
       return card;
     }
 
@@ -102,7 +155,7 @@
       if (st.note) out.push(st.note);
       if (s.last && s.last.st === 'failed') out.push(c.msg(s.last.note || 'The bot could not do that.', true));
       if (!s.at) out.push(c.msg('Waiting for the bot…'));
-      else { out.push(broadcastCard()); out.push(keysCard()); out.push(resetCard()); }
+      else { out.push(broadcastCard()); out.push(keysCard()); out.push(backupCard()); out.push(resetCard()); }
       return out;
     }
     return { open: open, close: close, tick: tick, render: render, _: function () { return st; } };
