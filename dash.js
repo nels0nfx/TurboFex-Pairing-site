@@ -98,7 +98,9 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     return { status: 200, json: { ok: true, path: tail, url: publicUrl ? publicUrl + tail : '', minutes: LINK_TTL / 60000 } };
   }
   // used by a link and by "Open dashboard" on the pairing page: signs in the owner of this bot, creating the account on the first time
-  function signInBot(rec, ua) {
+  const signInBot = (rec, ua) => signInAs({ nh: rec.nh, l: rec.l }, ua);
+  // signs in the person with this number (hash), creating their account the first time. A bot owner gets their bots; an invited group admin gets none.
+  function signInAs(rec, ua) {
     let aid = byIdentity.get('whatsapp:' + rec.nh), a = aid && accts.get(aid), created = false;
     if (!a) {
       a = { id: crypto.randomBytes(8).toString('hex'), created: now(), ids: [{ t: 'whatsapp', h: rec.nh, l: rec.l }], flags: {} };
@@ -149,7 +151,9 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       id: b.id, label: b.l, online: !!b.at && t - b.at < ONLINE_MS, lastSeen: b.at || 0, version: b.v, uptime: b.up, platform: b.plat, mode: b.mode, since: b.created, paused: !!b.paused,
     }));
     const ses = [...sess.values()].filter((x) => x.acct === a.id).sort((x, y) => y.last - x.last).map((x) => ({ id: x.id, device: x.dev, last: x.last, current: x.id === s.id }));
-    return { signedIn: true, account: { id: a.id.slice(0, 6), created: a.created, methods: (a.ids || []).map((i) => ({ type: i.t, label: i.l })) }, bots: list, sessions: ses, now: t };
+    const mine = new Set((a.ids || []).filter((i) => i.t === 'whatsapp').map((i) => i.h));
+    const helping = [...bots.values()].filter((b) => b.acct !== a.id && (b.admins || []).some((x) => mine.has(x.nh))).map((b) => ({ id: b.id, owner: b.l, as: (b.admins.find((x) => mine.has(x.nh)) || {}).label || '', online: !!b.at && t - b.at < ONLINE_MS }));
+    return { signedIn: true, account: { id: a.id.slice(0, 6), created: a.created, methods: (a.ids || []).map((i) => ({ type: i.t, label: i.l })) }, bots: list, helping, sessions: ses, now: t };
   }
 
   function removeAccount(a) {
@@ -160,7 +164,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     if (audits.has(a.id)) { audits.delete(a.id); drop('au', a.id); }
   }
 
-  ctl = createCtl({ bots, audits, now, save, drop, ev, botAuth, signInBot, idHash, isOpen, env, secret, ONLINE_MS });
+  ctl = createCtl({ bots, audits, now, save, drop, ev, botAuth, signInBot, signInAs, idHash, maskNum, isOpen, env, secret, ONLINE_MS });
 
   // ---------- housekeeping ----------
   function sweep() {
@@ -172,6 +176,15 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
   }
   sweep();
   const timer = setInterval(sweep, 3600 * 1000); timer.unref();
+
+  // who is this account for that bot? 'owner', or an invited group admin ({ admin: id, label }), or null
+  function accessOf(rec, a) {
+    if (!rec || !a) return null;
+    if (rec.acct === a.id) return { owner: true };
+    const mine = new Set((a.ids || []).filter((i) => i.t === 'whatsapp').map((i) => i.h));
+    const g = (rec.admins || []).find((x) => mine.has(x.nh));
+    return g ? { admin: g.id, label: g.label } : null;
+  }
 
   // ---------- the web interface ----------
   // ctx: { ip, send, readBody, limited, publicUrl, secure, jobBot }. Returns true when the request was answered here.
@@ -252,6 +265,15 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       res.setHeader('Cache-Control', 'no-store');
       return send(res, r.status, r.json || { error: r.error }), true;
     }
+    if (req.method === 'GET' && p.startsWith('/api/dash/admins/')) {   // /api/dash/admins/<botId>: the owner's list of group admins
+      if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
+      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      const bid = p.slice(17), rec = reBot.test(bid) ? bots.get(bid) : null;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      const r = ctl.groups.adminsView(rec);
+      res.setHeader('Cache-Control', 'no-store');
+      return send(res, r.status, r.json || { error: r.error }), true;
+    }
     if (req.method === 'GET' && p.startsWith('/api/dash/plugins/')) {   // /api/dash/plugins/<botId>
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
       if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
@@ -284,9 +306,9 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
       if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const [bid, hd] = p.slice(17).split('/');
-      const rec = reBot.test(bid || '') ? bots.get(bid) : null;
-      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
-      const r = ctl.groups.view(rec, hd);
+      const rec = reBot.test(bid || '') ? bots.get(bid) : null, acc = accessOf(rec, me.a);
+      if (!acc) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      const r = ctl.groups.view(rec, hd, acc.admin);
       return send(res, r.status, r.json || { error: r.error }), true;
     }
     if (req.method !== 'POST') return send(res, 404, { error: 'Not found.' }), true;
@@ -309,6 +331,12 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       const r = ctl.send(rec, me.a.id, b, deviceOf(req.headers['user-agent']));
       return send(res, r.status, r.json || { error: r.error }), true;
     }
+    if (p === '/api/dash/admins-do') {
+      const b = await json(4096); const rec = b && reBot.test(String(b.botId)) ? bots.get(String(b.botId)) : null;
+      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      const r = ctl.groups.adminAct(rec, me.a.id, deviceOf(req.headers['user-agent']), b);
+      return send(res, r.status, r.json || { error: r.error }), true;
+    }
     if (p === '/api/dash/plugins' || p === '/api/dash/plugins-do') {
       const b = await json(65536); const rec = b && reBot.test(String(b.botId)) ? bots.get(String(b.botId)) : null;
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
@@ -328,9 +356,11 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       return send(res, r.status, r.json || { error: r.error }), true;
     }
     if (p === '/api/dash/groups' || p === '/api/dash/group-get' || p === '/api/dash/group-set') {
-      const b = await json(65536); const rec = b && reBot.test(String(b.botId)) ? bots.get(String(b.botId)) : null;
-      if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
-      const r = p === '/api/dash/groups' ? ctl.groups.refresh(rec, b.h === undefined ? undefined : String(b.h)) : p === '/api/dash/group-get' ? ctl.groups.get(rec, String(b.h)) : ctl.groups.set(rec, me.a.id, deviceOf(req.headers['user-agent']), String(b.h), b.set);
+      const b = await json(65536); const rec = b && reBot.test(String(b.botId)) ? bots.get(String(b.botId)) : null, acc = accessOf(rec, me.a);
+      if (!acc) return send(res, 404, { error: 'That bot is not on your account.' }), true;
+      // an invited group admin: the change is audited on the owner's account with the admin's name, and the bot checks the admin again
+      const who = acc.owner ? me.a.id : rec.acct, dev = acc.owner ? deviceOf(req.headers['user-agent']) : `${acc.label} (group admin)`;
+      const r = p === '/api/dash/groups' ? ctl.groups.refresh(rec, b.h === undefined ? undefined : String(b.h), acc.admin) : p === '/api/dash/group-get' ? ctl.groups.get(rec, String(b.h), acc.admin) : ctl.groups.set(rec, who, dev, String(b.h), b.set, acc.admin);
       return send(res, r.status, r.json || { error: r.error }), true;
     }
     if (p === '/api/dash/delete-account') {

@@ -602,3 +602,111 @@ test('plugins: the page script exists', async () => {
     assert.ok(js.includes('TFPlugins') && !js.includes('innerHTML')); assert.ok(html.includes('dashboard-plugins.js'));
   } finally { s.close(); }
 });
+
+// ---------- v3.48.0: group admins ----------
+const GA_ID = 'a1b2c3d4', SAM_NUM = '2348011111111';
+const AMAN = { v: 1, modules: [...MANIFEST.modules, { id: 'admins', title: 'Group admins', about: 'x', ownerOnly: true, fields: [{ key: 'adminStrict', type: 'toggle', label: 'Strict modes' }] }] };
+const AVALUES = { antilinkMode: 'off', welcome: false, welcomeText: '', antispamLimit: 6, badWords: [], adminStrict: false };
+const gaans = (st) => (p) => {
+  if (p.t === 'groups') return { ok: true, data: { on: true, manifest: AMAN, list: [{ h: LIST[0].h, name: 'Family', size: 4, adm: st.adm ? [GA_ID] : [] }, { h: LIST[1].h, name: 'Work', size: 9, adm: [] }], at: 1 } };
+  if (p.t === 'group.get') { st.gets.push(p.a); return { ok: true, data: { h: p.a.h, name: 'Family', size: 4, botAdmin: true, values: p.a.by ? { ...AVALUES, adminStrict: undefined } : AVALUES, noStrict: true } }; }
+  if (p.t === 'group.set') { st.sets.push(p.a); return { ok: true, data: { applied: Object.keys(p.a.set) } }; }
+  if (p.t === 'admins.add') { st.added = p.a; return { ok: true, data: { id: GA_ID } }; }
+  if (p.t === 'admins.remove') { st.removed = p.a; return { ok: true, data: {} }; }
+  if (p.t === 'signin.code') { st.code = p.a; return { ok: true, data: {} }; }
+  return { ok: true, data: {} };
+};
+async function gasetup() {
+  const x = await setup({}, '2.2.9'); const st = { adm: true, gets: [], sets: [] };
+  const r = await post(x.s, x.cookie, '/api/dash/admins-do', { botId: x.botId, action: 'add', number: '+' + SAM_NUM, label: 'Sam' });
+  assert.strictEqual(r.status, 200);
+  await botRound(x.s, x.key, gaans(st), '2.2.9');
+  await post(x.s, x.cookie, '/api/dash/groups', { botId: x.botId }); await botRound(x.s, x.key, gaans(st), '2.2.9');
+  return { ...x, st };
+}
+async function gaLogin(x) {
+  assert.strictEqual((await postJ(`${x.s.base}/api/dash/code-send`, { number: SAM_NUM }, CSRF)).status, 200);
+  await botRound(x.s, x.key, gaans(x.st), '2.2.9');
+  assert.ok(x.st.code && /^\d{6}$/.test(x.st.code.code) && x.st.code.to === SAM_NUM);
+  const r = await postJ(`${x.s.base}/api/dash/code-verify`, { number: SAM_NUM, code: x.st.code.code }, CSRF);
+  assert.strictEqual(r.status, 200); return r.headers.get('set-cookie').split(';')[0];
+}
+test('group admins: the owner invites by number, only a masked label is kept', async () => {
+  const x = await gasetup();
+  try {
+    assert.deepStrictEqual(x.st.added, { label: 'Sam', number: SAM_NUM }, 'the bot gets the number');
+    const v = (await get(x.s, x.cookie, `/api/dash/admins/${x.botId}`)).json;
+    assert.deepStrictEqual(v.admins.map((a) => [a.id, a.label]), [[GA_ID, 'Sam']]);
+    assert.ok(!JSON.stringify(v).includes(SAM_NUM.slice(2, 9)), 'no number on the page');
+    const d = (await get(x.s, x.cookie, `/api/dash/bot/${x.botId}`)).json;
+    assert.ok(d.audit.some((e) => e.type === 'admins.add') && !JSON.stringify(d).includes(SAM_NUM));
+    assert.ok(!fs.readdirSync(x.s.dataDir, { recursive: true }).some((f) => { try { return fs.readFileSync(path.join(x.s.dataDir, f), 'utf8').includes(SAM_NUM); } catch (err) { return false; } }), 'the number is not on disk');
+    assert.strictEqual((await post(x.s, x.cookie, '/api/dash/admins-do', { botId: x.botId, action: 'add', number: SAM_NUM, label: 'Again' })).status, 409);
+    assert.strictEqual((await post(x.s, x.cookie, '/api/dash/admins-do', { botId: x.botId, action: 'add', number: '12', label: 'x' })).status, 400);
+  } finally { x.s.close(); }
+});
+test('group admins: an invited number signs in with a code from the bot and sees only its groups', async () => {
+  const x = await gasetup();
+  try {
+    assert.strictEqual((await postJ(`${x.s.base}/api/dash/code-send`, { number: '2348099999999' }, CSRF)).status, 200);
+    assert.strictEqual((await botRound(x.s, x.key, gaans(x.st), '2.2.9')).length, 0, 'no code for a stranger');
+    const ck = await gaLogin(x);
+    const me = (await get(x.s, ck, '/api/dash/me')).json;
+    assert.deepStrictEqual(me.bots, []); assert.deepStrictEqual(me.helping.map((h) => [h.id, h.as]), [[x.botId, 'Sam']]);
+    const v = (await get(x.s, ck, `/api/dash/groups/${x.botId}`)).json;
+    assert.strictEqual(v.admin, true); assert.deepStrictEqual(v.list.map((g) => g.name), ['Family']);
+    assert.ok(!v.manifest.modules.some((m) => m.id === 'admins') && !JSON.stringify(v).includes('"adm"'));
+    assert.strictEqual((await post(x.s, ck, '/api/dash/group-get', { botId: x.botId, h: LIST[1].h })).status, 403, 'not their group');
+    assert.strictEqual((await post(x.s, ck, '/api/dash/group-get', { botId: x.botId, h: LIST[0].h })).status, 200);
+    assert.deepStrictEqual((await botRound(x.s, x.key, gaans(x.st), '2.2.9'))[0].a, { h: LIST[0].h, by: GA_ID });
+    const g = (await get(x.s, ck, `/api/dash/groups/${x.botId}/${LIST[0].h}`)).json.group;
+    assert.strictEqual(g.noStrict, true); assert.ok(!('adminStrict' in g.values));
+    // the owner still sees the owner-only value
+    const ov = (await get(x.s, x.cookie, `/api/dash/groups/${x.botId}/${LIST[0].h}`)).json;
+    assert.strictEqual(ov.admin, undefined); assert.ok(ov.manifest.modules.some((m) => m.id === 'admins'));
+  } finally { x.s.close(); }
+});
+test('group admins: changes go to the bot with their id, are audited for the owner, and stay inside the group modules', async () => {
+  const x = await gasetup();
+  try {
+    const ck = await gaLogin(x);
+    await post(x.s, ck, '/api/dash/group-get', { botId: x.botId, h: LIST[0].h }); await botRound(x.s, x.key, gaans(x.st), '2.2.9');
+    assert.strictEqual((await post(x.s, ck, '/api/dash/group-set', { botId: x.botId, h: LIST[0].h, set: { adminStrict: true } })).status, 400, 'owner-only value');
+    assert.strictEqual((await post(x.s, ck, '/api/dash/group-set', { botId: x.botId, h: LIST[1].h, set: { welcome: true } })).status, 403, 'not their group');
+    assert.strictEqual((await post(x.s, ck, '/api/dash/group-set', { botId: x.botId, h: LIST[0].h, set: { welcome: true } })).status, 200);
+    await botRound(x.s, x.key, gaans(x.st), '2.2.9'); assert.deepStrictEqual(x.st.sets[0], { h: LIST[0].h, set: { welcome: true }, by: GA_ID });
+    const d = (await get(x.s, x.cookie, `/api/dash/bot/${x.botId}`)).json;
+    const e = d.audit.find((y) => y.type === 'group.set'); assert.ok(e && JSON.stringify(e).includes('Sam (group admin)'), 'the owner sees who did it');
+    // an owner change carries no admin id
+    await post(x.s, x.cookie, '/api/dash/group-set', { botId: x.botId, h: LIST[0].h, set: { adminStrict: true } }); await botRound(x.s, x.key, gaans(x.st), '2.2.9');
+    assert.deepStrictEqual(x.st.sets[1], { h: LIST[0].h, set: { adminStrict: true } });
+  } finally { x.s.close(); }
+});
+test('group admins: nothing else on the bot is reachable, and revoking works at once', async () => {
+  const x = await gasetup();
+  try {
+    const ck = await gaLogin(x), b = x.botId;
+    for (const p of [`/api/dash/bot/${b}`, `/api/dash/owner/${b}`, `/api/dash/tools/${b}`, `/api/dash/plugins/${b}`, `/api/dash/admins/${b}`, `/api/dash/backup/${b}`]) assert.strictEqual((await get(x.s, ck, p).catch(() => ({ status: 404 }))).status, 404, p);
+    for (const [p, body] of [['/api/dash/owner', {}], ['/api/dash/owner-set', { set: { a: 1 } }], ['/api/dash/tools', {}], ['/api/dash/tools-do', { action: 'reset-start' }], ['/api/dash/plugins-do', { action: 'prepare', id: 'abc-def' }], ['/api/dash/admins-do', { action: 'add', number: '2348077777777', label: 'Me' }]])
+      assert.strictEqual((await post(x.s, ck, p, { botId: b, ...body })).status, 404, p);
+    assert.strictEqual((await get(x.s, ck, `/api/dash/groups/${b}`)).status, 200);
+    const r = await post(x.s, x.cookie, '/api/dash/admins-do', { botId: b, action: 'remove', id: GA_ID }); assert.strictEqual(r.status, 200);
+    assert.strictEqual((await get(x.s, ck, `/api/dash/groups/${b}`)).status, 404, 'access ends at once');
+    assert.strictEqual((await post(x.s, ck, '/api/dash/group-set', { botId: b, h: LIST[0].h, set: { welcome: true } })).status, 404);
+    await botRound(x.s, x.key, gaans(x.st), '2.2.9'); assert.deepStrictEqual(x.st.removed, { id: GA_ID });
+    x.st.code = null; await postJ(`${x.s.base}/api/dash/code-send`, { number: SAM_NUM }, CSRF); await botRound(x.s, x.key, gaans(x.st), '2.2.9'); assert.strictEqual(x.st.code, null, 'no new code');
+    assert.strictEqual((await post(x.s, x.cookie, '/api/dash/admins-do', { botId: b, action: 'remove', id: GA_ID })).status, 404);
+  } finally { x.s.close(); }
+});
+test('group admins: an older bot cannot add them, and other accounts cannot manage them', async () => {
+  const old = await setup({}, '2.2.8');
+  try { assert.strictEqual((await post(old.s, old.cookie, '/api/dash/admins-do', { botId: old.botId, action: 'add', number: SAM_NUM, label: 'Sam' })).status, 409); } finally { old.s.close(); }
+  const x = await gasetup();
+  try {
+    const key2 = await newBot(x.s, OTHER), c2 = await login(x.s, key2);
+    assert.strictEqual((await post(x.s, c2, '/api/dash/admins-do', { botId: x.botId, action: 'remove', id: GA_ID })).status, 404);
+    assert.strictEqual((await get(x.s, c2, `/api/dash/admins/${x.botId}`)).status, 404);
+    assert.strictEqual((await get(x.s, c2, `/api/dash/groups/${x.botId}`)).status, 404);
+  } finally { x.s.close(); }
+});
+

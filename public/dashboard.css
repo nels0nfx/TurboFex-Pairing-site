@@ -82,3 +82,5 @@
 #dash .dh-list li.dh-risk-low, #dash .dh-list li.dh-risk-medium, #dash .dh-list li.dh-risk-high { justify-content: flex-start; border-left: 3px solid rgb(var(--ok)); padding-left: 10px; }
 #dash .dh-list li.dh-risk-medium { border-left-color: #d9a400; }
 #dash .dh-list li.dh-risk-high { border-left-color: rgb(var(--bad)); }
+/* group admins (v3.48.0) */
+#dash h2.dh-sec { margin: 22px 0 6px; font-size: 1rem; }

@@ -14,6 +14,9 @@ const crypto = require('crypto');
 const { createGroups, GROUP_CMDS } = require('./dashgroups');
 const { createTools, TOOLS_CMDS, SECRET_CMDS } = require('./dashtools');
 const { createPlugins, PLUGIN_CMDS } = require('./dashplugins');
+const ADMIN_CMDS = ['admins.add', 'admins.remove'];
+const MAX_ADMINS = 10;
+const WIPE = [...SECRET_CMDS, 'signin.code', 'admins.add'];   // what is in these (keys, a sign-in code, a phone number) is dropped as soon as the bot has it
 
 const CMD_TTL = 2 * 60 * 1000, HOLD_MS = 25 * 1000, IDLE_GAP = 30, MAX_PER_POLL = 5, AUDIT_KEEP = 100;
 const CODE_TTL = 10 * 60 * 1000, CODE_TRIES = 5, CODES_PER_HOUR = 3;
@@ -59,7 +62,7 @@ function cleanData(d) {
 }
 
 function createCtl(h) {
-  const { bots, audits, now, save, drop, ev, botAuth, signInBot, idHash, isOpen, env, secret, ONLINE_MS } = h;
+  const { bots, audits, now, save, drop, ev, botAuth, signInBot, signInAs, idHash, maskNum, isOpen, env, secret, ONLINE_MS } = h;
   const holdMs = Number(env.DASH_HOLD_MS) > 0 ? Number(env.DASH_HOLD_MS) : HOLD_MS;
   const cmds = new Map(), queue = new Map(), waiters = new Map(), codes = new Map(), codeLog = new Map(), pollLog = new Map();
 
@@ -117,9 +120,9 @@ function createCtl(h) {
   function take(rec) {
     const q = queue.get(rec.id) || [], out = [], keep = [];
     for (const c of q) {
-      if (c.exp <= now()) { auditSet(c, 'expired', 'The bot did not pick it up in time.'); if (SECRET_CMDS.includes(c.type)) c.args = {}; continue; }
+      if (c.exp <= now()) { auditSet(c, 'expired', 'The bot did not pick it up in time.'); if (WIPE.includes(c.type)) c.args = {}; continue; }
       if (c.type !== 'signin.code' && (rec.paused || !controlOpen())) { auditSet(c, 'failed', 'Remote control is off.'); continue; }
-      if (out.length < MAX_PER_POLL) { c.st = 'sent'; c.sent = now(); if (c.acct) auditSet(c, 'sent'); out.push(signed(c, rec)); if (SECRET_CMDS.includes(c.type)) c.args = { name: (c.args || {}).name }; } else keep.push(c);
+      if (out.length < MAX_PER_POLL) { c.st = 'sent'; c.sent = now(); if (c.acct) auditSet(c, 'sent'); out.push(signed(c, rec)); if (WIPE.includes(c.type)) c.args = SECRET_CMDS.includes(c.type) ? { name: (c.args || {}).name } : {}; } else keep.push(c);
     }
     if (keep.length) queue.set(rec.id, keep); else queue.delete(rec.id);
     return out;
@@ -163,6 +166,7 @@ function createCtl(h) {
     const c = b && typeof b.id === 'string' ? cmds.get(b.id) : null;
     if (!c || c.bot !== rec.id || (c.st !== 'sent' && c.st !== 'queued')) return { status: 404, error: 'Unknown command.' };
     if (TOOLS_CMDS.includes(c.type)) { tl.onResult(rec, c, b); c.res = {}; if (SECRET_CMDS.includes(c.type)) c.args = {}; }
+    else if (ADMIN_CMDS.includes(c.type)) { adminResult(rec, c, b); c.res = {}; c.args = {}; }
     else if (PLUGIN_CMDS.includes(c.type)) { pl.onResult(rec, c, b); c.res = {}; }
     else if (GROUP_CMDS.includes(c.type)) { gr.onResult(rec, c, b); c.res = {}; } else c.res = cleanData(b.data);
     c.done = now();
@@ -181,11 +185,12 @@ function createCtl(h) {
     if (log.length >= CODES_PER_HOUR) return;
     log.push(t); codeLog.set(nh, log);
     if (codeLog.size > 20000) for (const [k, v] of codeLog) if (!v.length || t - v[v.length - 1] > 3600 * 1000) codeLog.delete(k);
-    const rec = [...bots.values()].filter((x) => x.nh === nh && x.at && t - x.at < 7 * 86400000).sort((x, y) => y.at - x.at)[0];
+    let rec = [...bots.values()].filter((x) => x.nh === nh && x.at && t - x.at < 7 * 86400000).sort((x, y) => y.at - x.at)[0], forAdmin = false;
+    if (!rec) { rec = adminBot(nh, true); forAdmin = !!rec; }   // an invited group admin: the code comes from the bot that invited them
     if (!rec) return;   // the page answers the same either way
     const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     codes.set(nh, { h: sha(nh + ':' + code), exp: t + CODE_TTL, tries: 0 });
-    enqueue(rec, 'signin.code', { code }, null, '');
+    enqueue(rec, 'signin.code', forAdmin ? { code, to: digits } : { code }, null, '');
     ev('dash.code.sent', { numm: rec.l });
   }
   function codeVerify(number, code, ua) {
@@ -196,7 +201,46 @@ function createCtl(h) {
     if (!eq(c.h, sha(nh + ':' + code))) return null;
     codes.delete(nh);
     const rec = [...bots.values()].filter((x) => x.nh === nh).sort((x, y) => (y.at || 0) - (x.at || 0))[0];
-    return rec ? signInBot(rec, ua) : null;
+    if (rec) return signInBot(rec, ua);
+    const g = adminBot(nh, false), grant = g && g.admins.find((x) => x.nh === nh);
+    return grant ? signInAs({ nh, l: grant.l }, ua) : null;
+  }
+  // a bot (most recently seen) that invited this number as a group admin
+  function adminBot(nh, online) {
+    const t = now();
+    return [...bots.values()].filter((x) => (x.admins || []).some((a) => a.nh === nh) && (!online || (x.at && t - x.at < 7 * 86400000))).sort((x, y) => (y.at || 0) - (x.at || 0))[0] || null;
+  }
+  // ---------- group admins ----------
+  const adminsOf = (rec) => (rec.admins || []).map((a) => ({ id: a.id, label: a.label, l: a.l, at: a.at }));
+  function adminResult(rec, c, b) {
+    const m = c.meta || {};
+    if (c.type === 'admins.add' && b.ok && b.data && /^[0-9a-f]{8}$/.test(String(b.data.id)) && m.nh) {
+      rec.admins = (rec.admins || []).filter((a) => a.nh !== m.nh).concat([{ id: b.data.id, nh: m.nh, l: m.l, label: m.label, at: now() }]).slice(-MAX_ADMINS);
+      save('bot', rec);
+    }
+  }
+  // the owner's calls: add (the bot messages the person; only then is the access granted here) and remove (done here at once, the bot is told too)
+  function adminAct(rec, acct, dev, b) {
+    const a = String(b.action || '');
+    if (a === 'add') {
+      const digits = digitsOf(b.number), label = String(b.label || '').replace(/[\u0000-\u001f\u007f*_~`]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!digits) return { status: 400, error: 'That does not look like a WhatsApp number. Use the full number with the country code.' };
+      if (!label) return { status: 400, error: 'Give this admin a short name so you can recognise them.' };
+      const nh = idHash(digits);
+      if ((rec.admins || []).some((x) => x.nh === nh)) return { status: 409, error: 'That number is already a group admin.' };
+      if ((rec.admins || []).length >= MAX_ADMINS) return { status: 409, error: 'You can have up to ' + MAX_ADMINS + ' group admins. Remove one first.' };
+      const r = sendWrite(rec, acct, dev, 'admins.add', { label, number: digits }, 'group admin invited: ' + label, MIN_ADMINS);
+      if (r.status === 200) { const c = cmds.get(r.json.id); if (c) c.meta = { nh, l: maskNum ? maskNum(digits) : '+•••', label }; }
+      return r;
+    }
+    if (a === 'remove') {
+      const id = String(b.id || ''), x = (rec.admins || []).find((y) => y.id === id);
+      if (!x) return { status: 404, error: 'That admin is not on the list.' };
+      rec.admins = rec.admins.filter((y) => y.id !== id); save('bot', rec);
+      const r = sendWrite(rec, acct, dev, 'admins.remove', { id }, 'group admin removed: ' + x.label, MIN_ADMINS);
+      return r.status === 200 ? r : { status: 200, json: { ok: true, note: 'Removed here. The bot could not be told right now, but this person can no longer use the dashboard.' } };
+    }
+    return { status: 400, error: 'Unknown action.' };
   }
 
   // ---------- the web side (signed-in owner) ----------
@@ -235,13 +279,13 @@ function createCtl(h) {
 
   // ---------- group pages (dashgroups.js) ----------
   const verNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '')); return m ? (+m[1]) * 1e6 + (+m[2]) * 1e3 + (+m[3]) : 0; };
-  const MIN_TOOLS = 2002006, MIN_BACKUP = 2002007, MIN_PLUGINS = 2002008;
+  const MIN_TOOLS = 2002006, MIN_BACKUP = 2002007, MIN_PLUGINS = 2002008, MIN_ADMINS = 2002009;
   function gate(rec, minVer) {
     if (!controlOpen()) return { status: 403, error: 'Remote control is switched off on this site.' };
     if (rec.paused) return { status: 409, error: 'Remote control is paused for this bot. Switch it on first.' };
     if (!rec.at || now() - rec.at > ONLINE_MS) return { status: 409, error: 'The bot is offline right now. Try again when it is online.' };
     if (rec.remote === false) return { status: 409, error: 'Remote control is switched off on the bot. Send the dashboard command in WhatsApp with "remote on".' };
-    if (verNum(rec.v) < (minVer || 2002002)) return { status: 409, error: minVer === MIN_PLUGINS ? 'Update the bot to version 2.2.8 or newer to manage plugins here.' : minVer === MIN_BACKUP ? 'Update the bot to version 2.2.7 or newer to use backups here.' : minVer === MIN_TOOLS ? 'Update the bot to version 2.2.6 or newer to use the owner tools.' : minVer ? 'Update the bot to version 2.2.4 or newer to change its settings here.' : 'Update the bot to version 2.2.2 or newer to manage groups.' };
+    if (verNum(rec.v) < (minVer || 2002002)) return { status: 409, error: minVer === MIN_ADMINS ? 'Update the bot to version 2.2.9 or newer to use group admins.' : minVer === MIN_PLUGINS ? 'Update the bot to version 2.2.8 or newer to manage plugins here.' : minVer === MIN_BACKUP ? 'Update the bot to version 2.2.7 or newer to use backups here.' : minVer === MIN_TOOLS ? 'Update the bot to version 2.2.6 or newer to use the owner tools.' : minVer ? 'Update the bot to version 2.2.4 or newer to change its settings here.' : 'Update the bot to version 2.2.2 or newer to manage groups.' };
     return null;
   }
   const pendingReads = (rec) => [...cmds.values()].filter((c) => c.bot === rec.id && !c.acct && (GROUP_CMDS.includes(c.type) || c.type === 'tools.get' || c.type === 'plugins.get' || c.type === 'plugins.store') && (c.st === 'queued' || c.st === 'sent') && c.exp > now()).length;
@@ -259,8 +303,8 @@ function createCtl(h) {
   const gr = createGroups({ now, enqueue: (rec, type, args, acct, dev) => enqueue(rec, type, args, acct, dev), pendingReads, sendWrite });
   // the page's calls; a read first checks the same gate as a write
   const groupsApi = {
-    view: (rec, hd) => { rec.watch = now(); return { status: 200, json: { ...gr.view(rec, hd), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= 2002002 } }; },
-    refresh: (rec, hd) => gate(rec) || gr.refresh(rec, hd),
+    view: (rec, hd, adm) => { rec.watch = now(); return { status: 200, json: { ...gr.view(rec, hd, adm), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= 2002002 } }; },
+    refresh: (rec, hd, adm) => gate(rec) || gr.refresh(rec, hd, adm),
     toolsView: (rec) => { rec.watch = now(); return { status: 200, json: { ...tl.view(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= MIN_TOOLS, backup: verNum(rec.v) >= MIN_BACKUP } }; },
     toolsRefresh: (rec) => gate(rec, MIN_TOOLS) || tl.refresh(rec),
     toolsAct: (rec, acct, dev, b) => tl.act(rec, acct, dev, b),
@@ -268,8 +312,10 @@ function createCtl(h) {
     pluginsView: (rec) => { rec.watch = now(); return { status: 200, json: { ...pl.view(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= MIN_PLUGINS } }; },
     pluginsRefresh: (rec, b) => gate(rec, MIN_PLUGINS) || pl.refresh(rec, b),
     pluginsAct: (rec, acct, dev, b) => pl.act(rec, acct, dev, b),
-    get: (rec, hd) => gate(rec) || gr.get(rec, hd),
-    set: (rec, acct, dev, hd, values) => gr.set(rec, acct, dev, hd, values),
+    get: (rec, hd, adm) => gate(rec) || gr.get(rec, hd, adm),
+    set: (rec, acct, dev, hd, values, adm) => gr.set(rec, acct, dev, hd, values, adm),
+    adminsView: (rec) => { rec.watch = now(); return { status: 200, json: { admins: adminsOf(rec), max: MAX_ADMINS, control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= MIN_ADMINS, now: now() } }; },
+    adminAct: (rec, acct, dev, b) => adminAct(rec, acct, dev, b),
     ownerView: (rec) => { rec.watch = now(); return { status: 200, json: { ...gr.ownerView(rec), control: controlOpen(), paused: !!rec.paused, online: !!rec.at && now() - rec.at < ONLINE_MS, remote: rec.remote !== false, version: rec.v || '', supported: verNum(rec.v) >= 2002004 } }; },
     ownerRefresh: (rec) => { const bad = gate(rec, 2002004); return bad || gr.ownerRefresh(rec); },
     ownerSet: (rec, acct, dev, values) => gr.ownerSet(rec, acct, dev, values),

@@ -6,6 +6,12 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.48.0 - User dashboard, phase 5c (group admins)
+- Grants live on the bot record: `rec.admins` = [{id (from the bot), nh (hash of the number), l (masked), label, at}] (max 10). Added only after the bot confirms `admins.add` (the number is in the command args only until signed, `WIPE` in dashctl.js; the hash and mask are kept in `c.meta`). Removing is done on the site at once and the bot is told best-effort. `MIN_ADMINS` 2002009.
+- Sign-in: `codeSend` falls back to `adminBot(nh)` and queues `signin.code` with `to` (the bot DMs only invited numbers); `codeVerify` falls back to `signInAs({nh,l})` (no bots attached). `accessOf(rec, acct)` in dash.js returns owner / {admin,label} / null; the group routes accept both, everything else is owner-only (404 for admins). Admin writes go to the bot with `by` (the admin id) and are audited on the owner's account as `<label> (group admin)`.
+- `dashgroups.js`: list items carry `adm` (ids of invited admins who are admins there); `view(rec, hd, adm)` filters the list and drops `ownerOnly` modules/values; the owner-only `adminStrict` value is merged, so an admin's answer never wipes it. Routes: `GET /api/dash/admins/<bot>`, `POST /api/dash/admins-do`.
+- Front end: `public/dashboard-admins.js` (TFAdmins); bots tab "Groups you help manage"; kick/lock options hidden for admins when the group says `noStrict`.
+
 ## v3.47.0 - User dashboard, phase 5b (plugins)
 - New `dashplugins.js` (createPlugins; PLUGIN_CMDS): reads `plugins.get` and `plugins.store` are not audited; `plugins.prepare`, `plugins.install` (code + the plugin name typed again, checked against the stored check `s.prep`, valid 5 min) and `plugins.set` (enable/disable/remove) are audited writes. `MIN_PLUGINS` 2002008 in dashctl.js. Routes: `GET /api/dash/plugins/<bot>`, `POST /api/dash/plugins` (action list|store), `POST /api/dash/plugins-do`. Store plugins only; folders and private test codes stay in WhatsApp.
 - Front end: `public/dashboard-plugins.js` (TFPlugins), card "Plugins" on the bot page.

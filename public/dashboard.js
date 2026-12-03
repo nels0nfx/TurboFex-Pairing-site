@@ -5,7 +5,7 @@
   'use strict';
   var box = document.getElementById('dash'), title = document.getElementById('dh-title'), lead = document.getElementById('dh-lead');
   var tab = 'bots', data = null, timer = null, notice = null;
-  var G = null, O = null, T = null, P = null;   // group pages and the owner's settings page (dashboard-groups.js)
+  var G = null, O = null, T = null, P = null, A = null, AD = null, helpName = '';   // group pages and the owner's settings page (dashboard-groups.js)
   var view = 'list', botId = null, bd = null, draft = {}, waitId = null, botMsg = null, busy = false;
 
   function el(tag, attrs) {
@@ -67,7 +67,7 @@
         send.disabled = false;
         if (!r.ok) return say((r.json && r.json.error) || 'Could not send. Try again.', true);
         step2.className = 'dh-step2 show';
-        say('If a bot is linked to this number, it is sending a code to your WhatsApp now. This can take up to a minute. The code works for 10 minutes.');
+        say('If a bot is linked to this number, or you were invited as a group admin, a code is on its way to your WhatsApp now. This can take up to a minute. The code works for 10 minutes.');
         code.focus();
       }).catch(function () { send.disabled = false; say('Could not reach the site. Try again.', true); });
     });
@@ -134,8 +134,16 @@
   }
   function viewBots() {
     var list = data.bots, now = data.now, out = [];
-    if (!list.length) out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'No bots yet' }), el('p', { text: 'Bots you link on this site appear here once they report in (this takes a minute or two after the bot starts). A bot made before this feature must be updated, then linked once more.' }), el('div', { class: 'dh-btns' }, el('a', { class: 'dh-btn main dh-a', href: '/deploy', text: 'Deploy a bot' }))));
+    var helping = data.helping || [];
+    if (!list.length && !helping.length) out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'No bots yet' }), el('p', { text: 'Bots you link on this site appear here once they report in (this takes a minute or two after the bot starts). A bot made before this feature must be updated, then linked once more.' }), el('div', { class: 'dh-btns' }, el('a', { class: 'dh-btn main dh-a', href: '/deploy', text: 'Deploy a bot' }))));
     list.forEach(function (b) { out.push(botCard(b, now)); });
+    if (helping.length) {
+      out.push(el('h2', { class: 'dh-sec', text: 'Groups you help manage' }));
+      helping.forEach(function (h) {
+        out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'A bot owned by ' + (h.owner || 'someone') }), el('small', { text: 'You were invited as a group admin' + (h.as ? ' (' + h.as + ')' : '') + '. You can change the settings of the groups where you are an admin.' }),
+          el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open my groups', disabled: h.online ? null : 'disabled', onclick: function () { openAdminGroups(h); } })), h.online ? '' : el('small', { text: 'The bot is offline right now.' })));
+      });
+    }
     out.push(el('p', { class: 'dh-small', text: 'Bot missing? Link its number once more on the Pair page, then update the bot.' }));
     return out;
   }
@@ -166,6 +174,20 @@
     if (!G) G = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, back: function () { G.close(); view = 'bot'; loadBot(); }, signedOut: function () { G.close(); data = { signedIn: false }; view = 'list'; render(); } });
     view = 'groups'; G.open(botId); renderGroups();
   }
+  // an invited group admin: the same group pages, but only the groups they admin (the site and the bot both enforce that)
+  function openAdminGroups(h) {
+    if (!A) A = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, back: function () { A.close(); view = 'list'; botId = null; load(); }, signedOut: function () { A.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    botId = h.id; helpName = 'Bot of ' + (h.owner || 'someone'); view = 'agroups'; A.open(h.id); renderGroups();
+  }
+  function openAdmins() {
+    if (!AD) AD = TFAdmins.create({ el: el, api: api, msg: msg, ago: ago, sure: sure, redraw: renderAdmins, back: function () { AD.close(); view = 'bot'; loadBot(); }, signedOut: function () { AD.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    view = 'admins'; AD.open(botId); renderAdmins();
+  }
+  function renderAdmins() {
+    if (view !== 'admins' || !AD) return;
+    head('Group admins', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage');
+    show.apply(null, AD.render());
+  }
   function openOwner() {
     if (!O) O = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, back: function () { O.close(); view = 'bot'; loadBot(); }, signedOut: function () { O.close(); data = { signedIn: false }; view = 'list'; render(); } }, { owner: true });
     view = 'owner'; O.open(botId); renderGroups();
@@ -189,12 +211,12 @@
     show.apply(null, T.render());
   }
   function renderGroups() {
-    var X = view === 'owner' ? O : G;
-    if ((view !== 'groups' && view !== 'owner') || !X) return;
-    head(view === 'owner' ? 'Bot settings' : 'Groups', bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage');
+    var X = view === 'owner' ? O : view === 'agroups' ? A : G;
+    if ((view !== 'groups' && view !== 'owner' && view !== 'agroups') || !X) return;
+    head(view === 'owner' ? 'Bot settings' : 'Groups', view === 'agroups' ? helpName : bd && bd.bot ? (bd.bot.label || 'Bot') : 'Manage');
     show.apply(null, X.render());
   }
-  function backToList() { if (G) G.close(); if (O) O.close(); if (T) T.close(); view = 'list'; botId = null; bd = null; load(); }
+  function backToList() { if (G) G.close(); if (O) O.close(); if (T) T.close(); if (A) A.close(); if (AD) AD.close(); view = 'list'; botId = null; bd = null; load(); }
   function resultText(c) {
     var r = c.res || {};
     if (c.type === 'update' && r.state === 'uptodate') return 'You are up to date' + (r.current ? ' (v' + r.current + ').' : '.');
@@ -287,6 +309,9 @@
     parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Owner tools' }), el('p', { text: 'Send an announcement to all groups, see and change your API keys, or reset the bot settings. Each one is announced to you in WhatsApp.' }),
       el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open owner tools', disabled: b.online ? null : 'disabled', onclick: openTools }))));
 
+    parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Group admins' }), el('p', { text: 'Invite people to manage the settings of the groups where they are admins, without giving them anything else on the bot.' }),
+      el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Manage group admins', disabled: b.online ? null : 'disabled', onclick: openAdmins }))));
+
     parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Plugins' }), el('p', { text: 'See the plugins on the bot, turn them on or off, remove them, or add one from the store after seeing what it asks for.' }),
       el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open plugins', disabled: b.online ? null : 'disabled', onclick: openPlugins }))));
 
@@ -321,7 +346,8 @@
   function render() {
     if (!data || !data.signedIn) return viewSignedOut();
     if (view === 'bot') return renderBot();
-    if (view === 'groups' || view === 'owner') return renderGroups();
+    if (view === 'groups' || view === 'owner' || view === 'agroups') return renderGroups();
+    if (view === 'admins') return renderAdmins();
     if (view === 'tools') return renderTools();
     if (view === 'plugins') return renderPlugins();
     head('My bots', 'Signed in as ' + (data.account.methods[0] ? data.account.methods[0].label : 'you') + '.');
@@ -350,6 +376,8 @@
   timer = setInterval(function () {
     if (document.hidden || !data || !data.signedIn) return;
     if (view === 'groups' && G) { G.tick(); return; }
+    if (view === 'agroups' && A) { A.tick(); return; }
+    if (view === 'admins' && AD) { AD.tick(); return; }
     if (view === 'owner' && O) { O.tick(); return; }
     if (view === 'tools' && T) { T.tick(); return; }
     if (view === 'plugins' && P) { P.tick(); return; }

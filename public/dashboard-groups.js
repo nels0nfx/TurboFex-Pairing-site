@@ -67,7 +67,9 @@
       }
       if (f.type === 'select') {
         var s = el('select', { class: 'dh-input', 'aria-label': f.label, disabled: dis });
-        f.options.forEach(function (o) { var op = el('option', { value: o, text: OPT[o] || o }); if (o === v) op.selected = true; s.appendChild(op); });
+        // an invited group admin cannot pick the modes that remove members or lock the group unless the owner allowed it for this group
+        var noStrict = !owner && st.snap && st.snap.admin && cur() && cur().noStrict;
+        f.options.forEach(function (o) { if (noStrict && (o === 'kick' || o === 'lock') && o !== v) return; var op = el('option', { value: o, text: OPT[o] || o }); if (o === v) op.selected = true; s.appendChild(op); });
         s.addEventListener('change', function () { st.draft[f.key] = s.value; c.redraw(); });
         return s;
       }

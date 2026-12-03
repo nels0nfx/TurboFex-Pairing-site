@@ -30,11 +30,13 @@ function cleanManifest(m) {
     }
     const mod = { id: x.id, title: txt(x.title, 40) || x.id, about: txt(x.about, 140), fields };
     if (x.feed === true && x.id === 'activity') mod.feed = true;
+    if (x.ownerOnly === true) mod.ownerOnly = true;   // only the owner sees it; an invited group admin does not
     mods.push(mod);
   }
   return mods.length ? { v: 1, modules: mods } : null;
 }
-const fieldMap = (man) => { const out = {}; for (const m of man.modules) for (const f of m.fields) out[f.key] = f; return out; };
+const fieldMap = (man, forAdmin) => { const out = {}; for (const m of man.modules) if (!(forAdmin && m.ownerOnly)) for (const f of m.fields) out[f.key] = f; return out; };
+const reAdm = /^[0-9a-f]{8}$/;
 
 // one value against its field; undefined when it is not allowed
 function cleanValue(f, v) {
@@ -86,53 +88,67 @@ function createGroups(h) {
     if (c.type === 'groups') {
       const man = cleanManifest(d.manifest); if (man) s.manifest = man;
       s.on = d.on !== false; s.at = now();
-      s.list = (Array.isArray(d.list) ? d.list : []).slice(0, 200).filter((g) => g && reH.test(String(g.h))).map((g) => ({ h: g.h, name: txt(g.name, 100) || '(no name)', size: Number.isInteger(g.size) && g.size >= 0 && g.size < 1e6 ? g.size : 0 }));
+      s.list = (Array.isArray(d.list) ? d.list : []).slice(0, 200).filter((g) => g && reH.test(String(g.h))).map((g) => ({ h: g.h, name: txt(g.name, 100) || '(no name)', size: Number.isInteger(g.size) && g.size >= 0 && g.size < 1e6 ? g.size : 0, adm: (Array.isArray(g.adm) ? g.adm : []).filter((a) => reAdm.test(String(a))).slice(0, 10) }));
       const keep = new Set(s.list.map((g) => g.h)); for (const k of [...s.groups.keys()]) if (!keep.has(k)) { s.groups.delete(k); s.set.delete(k); }
     } else if ((c.type === 'group.get' || c.type === 'group.set') && s.manifest && reH.test(String(d.h || (c.args && c.args.h)))) {
       const hd = String(d.h || c.args.h), old = s.groups.get(hd) || {};
-      const values = d.values ? cleanValues(s.manifest, d.values) : old.values || {};
-      s.groups.set(hd, { at: now(), name: d.name !== undefined ? txt(d.name, 100) : old.name || '', size: Number.isInteger(d.size) ? d.size : old.size || 0, botAdmin: d.botAdmin !== undefined ? !!d.botAdmin : !!old.botAdmin, values, log: d.log !== undefined ? cleanLog(d.log) : old.log || null });
+      const values = d.values ? { ...(old.values || {}), ...cleanValues(s.manifest, d.values) } : old.values || {};   // a group admin's answer has no owner-only values: the old ones stay
+      s.groups.set(hd, { at: now(), name: d.name !== undefined ? txt(d.name, 100) : old.name || '', size: Number.isInteger(d.size) ? d.size : old.size || 0, botAdmin: d.botAdmin !== undefined ? !!d.botAdmin : !!old.botAdmin, noStrict: d.noStrict !== undefined ? d.noStrict === true : !!old.noStrict, values, log: d.log !== undefined ? cleanLog(d.log) : old.log || null });
       if (c.type === 'group.set') s.set.set(hd, { id: c.id, st: 'done', note: '', at: now() });
     }
   }
 
   // what the page shows
-  function view(rec, hd) {
+  // adm: the id of an invited group admin, or null for the owner. An admin sees only the groups they admin and no owner-only module or value.
+  function view(rec, hd, adm) {
     const s = snapOf(rec.id), out = { at: s.at, on: s.on, manifest: s.manifest, list: s.list, now: now(), asked: s.asked };
-    if (hd && reH.test(hd)) { const g = s.groups.get(hd); out.group = g ? { h: hd, ...g } : null; const st = s.set.get(hd); out.set = st || null; }
+    if (adm) {
+      out.admin = true;
+      out.list = s.list.filter((g) => g.adm.includes(adm)).map((g) => ({ h: g.h, name: g.name, size: g.size }));
+      if (s.manifest) out.manifest = { ...s.manifest, modules: s.manifest.modules.filter((m) => !m.ownerOnly) };
+    }
+    if (hd && reH.test(hd)) {
+      if (adm && !out.list.some((g) => g.h === hd)) { out.group = null; out.set = null; return out; }
+      const g = s.groups.get(hd);
+      if (g && adm) { const { values, ...rest } = g, fm = s.manifest ? fieldMap(s.manifest, true) : {}; out.group = { h: hd, ...rest, values: Object.fromEntries(Object.entries(values || {}).filter(([k]) => fm[k])) }; }
+      else out.group = g ? { h: hd, ...g } : null;
+      const st = s.set.get(hd); out.set = st || null;
+    }
     return out;
   }
   // ask the bot (reads are not written to the audit list: they change nothing)
   function ask(rec, type, args) { s_ask(rec); return h.enqueue(rec, type, args, null, ''); }
   function s_ask(rec) { snapOf(rec.id).asked = now(); }
 
-  function refresh(rec, hd) {
+  function refresh(rec, hd, adm) {
     const s = snapOf(rec.id), t = now();
     if (t - (s.refreshAt || 0) < 2000) return { status: 200, json: { ok: true } };   // already asked a moment ago
     s.refreshAt = t;
     const l = h.pendingReads(rec); if (l >= 4) return { status: 429, error: 'Wait a moment.' };
     ask(rec, 'groups', {});
-    if (hd !== undefined) { if (!reH.test(String(hd))) return { status: 400, error: 'Bad group.' }; ask(rec, 'group.get', { h: hd }); }
+    if (hd !== undefined) { if (!reH.test(String(hd))) return { status: 400, error: 'Bad group.' }; ask(rec, 'group.get', adm ? { h: hd, by: adm } : { h: hd }); }
     return { status: 200, json: { ok: true } };
   }
-  function get(rec, hd) {
+  function get(rec, hd, adm) {
     if (!reH.test(String(hd))) return { status: 400, error: 'Bad group.' };
     const s = snapOf(rec.id), t = now();
+    if (adm && !s.list.some((g) => g.h === hd && g.adm.includes(adm))) return { status: 403, error: 'You are not an admin of that group.' };
     if (t - (s.getAt || 0) < 1500) return { status: 200, json: { ok: true } };
     s.getAt = t;
     if (h.pendingReads(rec) >= 4) return { status: 429, error: 'Wait a moment.' };
-    ask(rec, 'group.get', { h: hd });
+    ask(rec, 'group.get', adm ? { h: hd, by: adm } : { h: hd });
     return { status: 200, json: { ok: true } };
   }
-  function set(rec, acct, dev, hd, values) {
+  function set(rec, acct, dev, hd, values, adm, who) {
     const s = snapOf(rec.id);
+    if (adm && !s.list.some((g) => g.h === hd && g.adm.includes(adm))) return { status: 403, error: 'You are not an admin of that group.' };
     if (!reH.test(String(hd)) || !s.manifest) return { status: 400, error: 'Open the group again first.' };
     if (!values || typeof values !== 'object' || Array.isArray(values)) return { status: 400, error: 'Nothing to save.' };
-    const fm = fieldMap(s.manifest), keys = Object.keys(values), clean = {};
+    const fm = fieldMap(s.manifest, !!adm), keys = Object.keys(values), clean = {};
     if (!keys.length || keys.length > 20) return { status: 400, error: 'Nothing to save.' };
     for (const k of keys) { const f = Object.prototype.hasOwnProperty.call(fm, k) ? fm[k] : null; const v = f ? cleanValue(f, values[k]) : undefined; if (v === undefined) return { status: 400, error: 'One of the values is not allowed. Nothing was saved.' }; clean[k] = v; }
     const g = s.groups.get(hd), name = g ? g.name : '';
-    const r = h.sendWrite(rec, acct, dev, 'group.set', { h: hd, set: clean }, `${name || 'a group'}: ${Object.keys(clean).join(', ')}`.slice(0, 120));
+    const r = h.sendWrite(rec, acct, dev, 'group.set', adm ? { h: hd, set: clean, by: adm } : { h: hd, set: clean }, `${name || 'a group'}: ${Object.keys(clean).join(', ')}`.slice(0, 120));
     if (r.status === 200) s.set.set(hd, { id: r.json.id, st: 'sent', note: '', at: now() });
     return r;
   }
