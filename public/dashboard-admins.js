@@ -38,7 +38,7 @@
       else if (!s.control || s.paused || !s.remote) out.push(c.msg('Remote control is off for this bot, so nothing here can be done.', true));
       if (st.note) out.push(st.note);
       var dis = can() ? null : 'disabled';
-      var card = el('div', { class: 'dh-card' }, el('h2', { text: 'Group admins' }), el('p', { text: 'A group admin signs in on this page with their own WhatsApp number (the code is sent to them by your bot). They see only the groups where they are an admin, and only the group settings: no owner tools, keys, backup, plugins or bot settings. Kick and lock modes need your permission per group (in the group\'s "Group admins" settings). You are told in WhatsApp about every change, and each change shows in the activity list with their name.' }));
+      var card = el('div', { class: 'dh-card' }, window.TFUi.head('uplus', 'sky', 'Group admins'), el('p', { text: 'A group admin signs in on this page with their own WhatsApp number (the code is sent to them by your bot). They see only the groups where they are an admin, and only the group settings: no owner tools, keys, backup, plugins or bot settings. Kick and lock modes need your permission per group (in the group\'s "Group admins" settings). You are told in WhatsApp about every change, and each change shows in the activity list with their name.' }));
       if (!s.admins.length) card.appendChild(el('p', { text: 'No group admins yet.' }));
       s.admins.forEach(function (a) {
         var row = el('div', { class: 'dh-field' }, el('b', { text: a.label }), el('small', { text: a.l + ' · invited ' + c.ago(a.at) }));
@@ -46,7 +46,7 @@
         card.appendChild(row);
       });
       out.push(card);
-      var add = el('div', { class: 'dh-card' }, el('h2', { text: 'Invite a group admin' }), el('p', { text: 'The bot sends them a message on WhatsApp, so use their full number with the country code.' }));
+      var add = el('div', { class: 'dh-card' }, window.TFUi.head('plus', 'vio', 'Invite a group admin'), el('p', { text: 'The bot sends them a message on WhatsApp, so use their full number with the country code.' }));
       var nm = el('input', { class: 'dh-input', type: 'text', autocomplete: 'off', 'aria-label': 'Name', placeholder: 'Name (so you recognise them)', maxlength: '30' }); nm.value = st.label || '';
       nm.addEventListener('input', function () { st.label = nm.value; });
       var nu = el('input', { class: 'dh-input', type: 'tel', autocomplete: 'off', 'aria-label': 'WhatsApp number', placeholder: 'WhatsApp number, e.g. 2348012345678', maxlength: '20' }); nu.value = st.number || '';

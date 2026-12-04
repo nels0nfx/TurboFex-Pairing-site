@@ -306,7 +306,7 @@ test('owner settings: bad values, other accounts, old bots and the paused state 
 test('the front end has the owner mode and the Bot settings card', () => {
   const g = fs.readFileSync(path.join(__dirname, '../public/dashboard-groups.js'), 'utf8'), d = fs.readFileSync(path.join(__dirname, '../public/dashboard.js'), 'utf8');
   assert.ok(g.includes('/api/dash/owner-set') && g.includes('owner: true') === false && g.includes('opts.owner'));
-  assert.ok(d.includes("text: 'Bot settings'") && d.includes('owner: true'));
+  assert.ok(d.includes("'Bot settings'") && d.includes('owner: true'));
   assert.ok(!/innerHTML/.test(g + d));
 });
 

@@ -166,12 +166,12 @@
       else if (!s.on) out.push(c.msg('The bot owner has hidden groups from the dashboard. In WhatsApp, send ".dashboard groups on" to show them.', true));
       else if (!s.list.length) out.push(c.msg('The bot is not in any group that can be shown here.'));
       if (st.note) out.push(st.note);
-      var head = el('div', { class: 'dh-row' }, el('div', null, el('h2', { text: 'Your groups' }), el('p', { text: s.at ? 'List taken ' + c.ago(s.at, s.now) + '. WhatsApp can be slow to list groups.' : '' })),
+      var head = el('div', { class: 'dh-row' }, el('div', { class: 'grow' }, el('h2', { text: 'Your groups' }), el('p', { text: s.at ? 'List taken ' + c.ago(s.at, s.now) + '. WhatsApp can be slow to list groups.' : '' })),
         el('button', { class: 'dh-btn', type: 'button', text: 'Refresh', onclick: function () { st.note = null; ask(); } }));
       var card = el('div', { class: 'dh-card' }, head);
       (s.list || []).forEach(function (g) {
         card.appendChild(el('button', { class: 'dh-gitem', type: 'button', onclick: function () { st.hd = g.h; st.mod = 'overview'; st.draft = {}; st.note = null; st.snap.group = null; c.redraw(); ask(g.h); load(); } },
-          el('span', { class: 'dh-gname', text: g.name }), el('span', { class: 'dh-gsize', text: g.size + ' members' })));
+          window.TFUi ? TFUi.tile('groups', 'cyan', true) : null, el('span', { class: 'dh-gname', text: g.name }), el('span', { class: 'dh-gsize', text: g.size + ' members' }), window.TFUi ? TFUi.ico('cr', 'ds-ch') : null));
       });
       out.push(card);
       return out;
@@ -186,7 +186,8 @@
       if (!g || !m) { out.push(c.msg('Reading ' + (listed ? listed.name : 'the group') + ' from the bot…')); return out; }
       var side = el('div', { class: 'dh-side', role: 'tablist' });
       m.modules.forEach(function (mod) {
-        var b = el('button', { class: 'dh-sidebtn', type: 'button', role: 'tab', 'aria-selected': st.mod === mod.id ? 'true' : 'false', text: mod.title });
+        var look = (window.TFUi && TFUi.mods[mod.id]) || ['sliders', 'vio'];
+        var b = el('button', { class: 'dh-sidebtn c-' + look[1], type: 'button', role: 'tab', 'aria-selected': st.mod === mod.id ? 'true' : 'false' }, window.TFUi ? TFUi.ico(look[0]) : null, mod.title);
         b.addEventListener('click', function () { st.mod = mod.id; c.redraw(); });
         side.appendChild(b);
       });
@@ -208,7 +209,7 @@
       if (owner) return [back, st.note || c.msg('Loading…')];
       return [back].concat(picker());
     }
-    return { open: open, close: close, tick: tick, render: render, active: function () { return !!st; }, _: function () { return st; } };
+    return { open: open, close: close, tick: tick, render: render, dirty: function () { return !!st && dirtyKeys().length > 0; }, active: function () { return !!st; }, _: function () { return st; } };
   }
   window.TFGroups = { create: create };
 })();

@@ -4,7 +4,7 @@
 //
 // FOR THE PAIR SITE: replace the three quoted texts below (the site does this when it hands out the file):
 //   __TFX_SESSION_ID__  the person's session ID (TFX-XXXX-XXXX-XXXX)
-//   __TFX_SITE_URL__    the address of the pairing site, e.g. https://turbofex.duckdns.org
+//   __TFX_SITE_URL__    the address of the pairing site, e.g. https://turbofex-pair.onrender.com
 //   __TFX_ZIP_SHA256__  the SHA-256 fingerprint of the bot ZIP that the site serves
 // A text that is left as it is simply switches that feature off.
 const SESSION_ID = '__TFX_SESSION_ID__';

@@ -263,3 +263,20 @@ test('the page: served at /dashboard, listed in the menu, no inline script or st
     assert.strictEqual((await fetch(`${s.base}/dashboard.js`)).status, 200);
   } finally { s.close(); }
 });
+
+test('v3.49.0 look: own shell (phone bar, side menu, theme switch), no footer, shared scripts only, all pieces served', async () => {
+  const s = await boot();
+  try {
+    const html = await (await fetch(`${s.base}/dashboard`)).text();
+    assert.ok(/id="ds-bar"/.test(html) && /id="ds-menu"/.test(html), 'the phone bar and the desktop side menu');
+    assert.ok(/id="ds-theme"/.test(html) && html.includes('/tf2-theme.js'), 'the shared theme switch');
+    assert.ok(!/<footer|class="foot|class="tabbar|tfx:foot/.test(html), 'no footer on this page');
+    assert.ok(!html.includes('/tf2.css'), 'the dashboard has its own stylesheet');
+    for (const f of ['dashboard-ui.js', 'dashboard.css', 'dashboard.js', 'tf2-icons.js']) assert.strictEqual((await fetch(`${s.base}/${f}`)).status, 200, f);
+    const css = fs.readFileSync(path.join(PUB, 'dashboard.css'), 'utf8');
+    assert.ok(/data-theme="light"/.test(css) && /@media \(min-width: 900px\)/.test(css) && /prefers-reduced-motion: no-preference/.test(css), 'light theme, desktop layout, motion only when allowed');
+    assert.ok(!/#(?:d4af37|c9a227|e6c200)\b/i.test(css), 'no gold');
+    const ui = fs.readFileSync(path.join(PUB, 'dashboard-ui.js'), 'utf8');
+    assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|\bstyle\b/.test(ui), 'the shared pieces only build nodes');
+  } finally { s.close(); }
+});
