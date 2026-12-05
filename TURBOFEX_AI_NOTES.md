@@ -6,6 +6,9 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.49.3 - browser bars follow the theme switch
+- Symptom (iPhone): after switching to dark the page was dark but the status bar area and the bottom browser bar stayed light, on every page. `tf2-theme.js` `chrome()` now also sets `root.style.colorScheme` and `apply()` calls `nudge()` (a one-pixel scroll and straight back, `behavior: instant`) because iOS only re-reads the edge colours when the page is drawn again. `dashboard.css` sets `color-scheme` per `data-theme`, `html { background }`, and its top and bottom bars are solid (not see-through). Checked in Chromium only (theme, tags, colour scheme, background and scroll position all change together); NOT verified on a real iPhone. If it still sticks there, ask for the iOS version and whether it is Safari, Chrome or an installed web app.
+
 ## v3.49.2 - no blinking, steady tab rows, new sign-in page
 - CAUSE of the blinking: the dashboard polls every 4 seconds and `show()` rebuilt the whole page each time (and my entry animation replayed), which also reset scroll positions of the group chip row. FIX: `show()` builds the new page off-screen and, when it has the same shape (`sameShape`, which ignores SVG insides because `tf2-icons.js` adds parts to icons), only copies changed text (`copyText`); otherwise it replaces and keeps the chip row's `scrollLeft`. Do not bring back a per-render entry animation or `scroll-snap-type: mandatory`.
 - `touch-action: manipulation` on `html` in `tf2.css` and `dashboard.css` stops double-tap zoom (pinch zoom stays for accessibility). The store carousel `.pcar` snaps with `proximity` now.

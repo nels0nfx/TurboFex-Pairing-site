@@ -18,7 +18,8 @@
   --ok: 4 120 87; --warn: 180 83 9; --bad: 200 30 30;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { -webkit-text-size-adjust: 100%; touch-action: manipulation; }
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; background: var(--bg); }
+:root[data-theme="dark"] { color-scheme: dark; } :root[data-theme="light"] { color-scheme: light; }
 body.ds { margin: 0; background: var(--bg); color: var(--b); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 .ds h1, .ds h2, .ds h3, .ds p, .ds ul, .ds ol { margin: 0; } .ds ul, .ds ol { padding: 0; list-style: none; }
 .ds a { color: inherit; text-decoration: none; } .ds button { font: inherit; color: inherit; } .ds [hidden] { display: none !important; }
@@ -38,7 +39,7 @@ body.ds { margin: 0; background: var(--bg); color: var(--b); font: 15px/1.5 var(
 .ds-logo { display: inline-flex; align-items: center; gap: 9px; color: var(--t); font-size: 18px; letter-spacing: -.01em; }
 .ds-logo img { height: 24px; width: auto; display: block; } .ds-logo b { font-weight: 700; } .ds-logo span { color: var(--brand); }
 .ds-logo .lb-l, :root[data-theme="light"] .ds-logo .lb-d { display: none; } :root[data-theme="light"] .ds-logo .lb-l { display: block; }
-.ds-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; background: rgb(var(--bgc) / .88); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.ds-top { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .ds-sp { flex: 1; }
 .ds-ib { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line2); background: var(--s1); color: var(--b); cursor: pointer; padding: 0; }
 .ds-ib svg { width: 19px; height: 19px; }
@@ -52,7 +53,7 @@ body.ds { margin: 0; background: var(--bg); color: var(--b); font: 15px/1.5 var(
 .ds-note { color: var(--m); font-size: 14px; }
 
 /* bottom bar (phone) */
-.ds-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: none; justify-content: space-around; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); background: rgb(var(--bgc) / .92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line2); }
+.ds-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: none; justify-content: space-around; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line2); }
 .ds-shell[data-auth="in"] .ds-bar { display: flex; }
 .ds-tb { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 2px; border: 0; background: none; color: var(--m); font-size: 11px; cursor: pointer; }
 .ds-tb svg { width: 24px; height: 24px; transition: transform .2s; }

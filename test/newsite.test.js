@@ -434,6 +434,7 @@ test('theme (v3.28.0): one colour-mode module for every page, no reload, follows
   const load = fs.readFileSync(path.join(pub, 'tf2-load.js'), 'utf8');
   assert.ok(/setTimeout\(function \(\) \{\s*try \{\s*if \(ev\.defaultPrevented/.test(load), 'link clicks are judged after the page handlers ran');
   assert.ok(/tf-sw/.test(th) && !/tf-tt/.test(th), 'the switch is instant, with element transitions paused for a moment');
+  assert.ok(/colorScheme = t/.test(th) && /function nudge/.test(th), 'the browser bars are told the new mode too (colour-scheme and a one-pixel look-again), so they follow the switch');
   const t = await boot({ OLD_SITE: '' });
   try {
     for (const p of ['/', '/install', '/pair', '/plugins', '/docs', '/playground', '/developers', '/support', '/about', '/terms', '/privacy', '/rules']) {
