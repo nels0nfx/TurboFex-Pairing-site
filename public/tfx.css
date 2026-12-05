@@ -97,7 +97,7 @@ code { padding: 2px 7px; border: 1px solid var(--line); border-radius: 8px; back
 
 /* ---- header ---- */
 .tfx-head { position: sticky; top: 0; z-index: 50; padding: 12px 0; transition: background .3s, backdrop-filter .3s, border-color .3s; border-bottom: 1px solid transparent; }
-.tfx-head.stuck { background: var(--nav-bg); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border-bottom-color: var(--line); }
+.tfx-head.stuck { background: var(--bg); border-bottom-color: var(--line); }
 .tfx-head .tfx-wrap { display: flex; align-items: center; gap: 16px; }
 .tfx-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 22px; letter-spacing: -.02em; }
 .tfx-brand img { width: 40px; height: auto; }
@@ -187,3 +187,6 @@ code { padding: 2px 7px; border: 1px solid var(--line); border-radius: 8px; back
   .btn, .round, .sheet, .sheet nav a { transition: none; }
 }
 [hidden] { display: none !important; }
+
+/* v3.49.4: the canvas behind the phone's bars follows the mode (the bars themselves are solid colours) */
+html { background: var(--bg); }

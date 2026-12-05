@@ -6,6 +6,9 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.49.4 - solid bars on every page
+- The dashboard worked after v3.49.3 but other pages still showed light bars on the iPhone: their top and bottom bars were see-through with `backdrop-filter` (`.top` in tf2.css, `.tabbar` in tf2-dev.css, `.adm .ah` and `.adm .atabbar` in admin3/4.css, `.tfx-head.stuck` in tfx.css). They are solid `var(--bg)` now. Keep every sticky or fixed top and bottom bar SOLID: iPhone tints its own bars from those edges. `admin5.css` and `tfx.css` also set `html { background }` (admin5 sets `color-scheme` per theme too). The floating pill tab bar in tfx.css (classic pages) is inside the page, so it was left alone.
+
 ## v3.49.3 - browser bars follow the theme switch
 - Symptom (iPhone): after switching to dark the page was dark but the status bar area and the bottom browser bar stayed light, on every page. `tf2-theme.js` `chrome()` now also sets `root.style.colorScheme` and `apply()` calls `nudge()` (a one-pixel scroll and straight back, `behavior: instant`) because iOS only re-reads the edge colours when the page is drawn again. `dashboard.css` sets `color-scheme` per `data-theme`, `html { background }`, and its top and bottom bars are solid (not see-through). Checked in Chromium only (theme, tags, colour scheme, background and scroll position all change together); NOT verified on a real iPhone. If it still sticks there, ask for the iOS version and whether it is Safari, Chrome or an installed web app.
 
