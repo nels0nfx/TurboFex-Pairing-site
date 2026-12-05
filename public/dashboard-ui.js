@@ -8,7 +8,7 @@
     var s = document.createElementNS(NS, "svg"), list = ICONS[name] || ICONS.info, i, k, n;
     s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.8");
     s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
-    if (cls) s.setAttribute("class", cls);
+    s.setAttribute("data-i", name); if (cls) s.setAttribute("class", cls);
     for (i = 0; i < list.length; i++) { n = document.createElementNS(NS, list[i][0]); for (k in list[i][1]) n.setAttribute(k, list[i][1][k]); s.appendChild(n); }
     return s;
   }

@@ -220,3 +220,32 @@ body.ds { margin: 0; background: var(--bg); color: var(--b); font: 15px/1.5 var(
 /* feature colours: last, so they win over the defaults above */
 .ds .c-vio, #dash .c-vio { --c: var(--vio); } .ds .c-cyan, #dash .c-cyan { --c: var(--cyan); } .ds .c-amber, #dash .c-amber { --c: var(--amber); } .ds .c-pink, #dash .c-pink { --c: var(--pink); }
 .ds .c-sky, #dash .c-sky { --c: var(--sky); } .ds .c-ok, #dash .c-ok { --c: var(--ok); } .ds .c-bad, #dash .c-bad { --c: var(--bad); } .ds .c-fuc, #dash .c-fuc { --c: var(--fuc); }
+
+/* icon motion (v3.49.1). tf2-icons.js moves the drawings it knows (they get data-ic). Every other dashboard icon gets its own slow move here,
+   keyed by its name (data-i). Rare and gentle, a bit bigger on hover, still when the person asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  svg[data-i]:not([data-ic]) { animation: 5.5s ease-in-out infinite dsBob; transform-origin: 50% 50%; }
+  svg[data-i]:not([data-ic]):nth-child(odd) { animation-delay: -1.7s; }
+  .ds-tb svg[data-i]:not([data-ic]), .ds-mi svg[data-i]:not([data-ic]) { animation-duration: 7s; }
+  svg[data-i="bot"]:not([data-ic]) { animation-name: dsBot; }
+  svg[data-i="groups"]:not([data-ic]), svg[data-i="uplus"]:not([data-ic]) { animation-name: dsSway; }
+  svg[data-i="tools"]:not([data-ic]) { animation-name: dsWrench; }
+  svg[data-i="power"]:not([data-ic]), svg[data-i="radar"]:not([data-ic]) { animation-name: dsPulseIc; }
+  svg[data-i="heart"]:not([data-ic]) { animation-name: dsBeat; animation-duration: 3.6s; }
+  svg[data-i="reset"]:not([data-ic]) { animation-name: dsTurn; animation-duration: 6.5s; }
+  svg[data-i="act"]:not([data-ic]) { animation-name: dsSlide; }
+  svg[data-i="phone"]:not([data-ic]), svg[data-i="hand"]:not([data-ic]), svg[data-i="key"]:not([data-ic]) { animation-name: dsWiggle; }
+  svg[data-i="zap"]:not([data-ic]), svg[data-i="warn"]:not([data-ic]) { animation-name: dsFlash; animation-duration: 4.5s; }
+  svg[data-i="cr"]:not([data-ic]), svg[data-i="cl"]:not([data-ic]) { animation: none; }
+  .ds-tile:hover svg[data-i], .ds-qt:hover svg[data-i], .ds-tb:active svg[data-i] { animation-duration: 1.2s; }
+}
+@keyframes dsBob { 0%, 62%, 100% { transform: translateY(0); } 20%, 40% { transform: translateY(-2px); } }
+@keyframes dsBot { 0%, 70%, 100% { transform: rotate(0); } 12% { transform: rotate(-8deg); } 28% { transform: rotate(7deg); } 44% { transform: rotate(0); } }
+@keyframes dsSway { 0%, 66%, 100% { transform: translateX(0) rotate(0); } 18% { transform: translateX(-1.5px) rotate(-5deg); } 40% { transform: translateX(1.5px) rotate(5deg); } }
+@keyframes dsWrench { 0%, 68%, 100% { transform: rotate(0); } 16% { transform: rotate(-16deg); } 36% { transform: rotate(10deg); } 50% { transform: rotate(0); } }
+@keyframes dsPulseIc { 0%, 70%, 100% { transform: scale(1); } 20% { transform: scale(1.14); } 40% { transform: scale(.97); } }
+@keyframes dsBeat { 0%, 60%, 100% { transform: scale(1); } 10% { transform: scale(1.16); } 20% { transform: scale(.96); } 30% { transform: scale(1.1); } }
+@keyframes dsTurn { 0%, 64%, 100% { transform: rotate(0); } 90% { transform: rotate(-360deg); } }
+@keyframes dsSlide { 0%, 64%, 100% { transform: translateX(0); } 24% { transform: translateX(2px); } 44% { transform: translateX(-1px); } }
+@keyframes dsWiggle { 0%, 70%, 100% { transform: rotate(0); } 10% { transform: rotate(-9deg); } 20% { transform: rotate(8deg); } 30% { transform: rotate(-5deg); } 40% { transform: rotate(0); } }
+@keyframes dsFlash { 0%, 66%, 100% { transform: scale(1); opacity: 1; } 14% { transform: scale(1.12); } 22% { transform: scale(1); opacity: .75; } 30% { opacity: 1; } }

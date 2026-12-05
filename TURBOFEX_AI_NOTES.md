@@ -6,6 +6,9 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.49.1 - icon motion
+- `TFUi.ico` sets `data-i=<name>`; `dashboard.css` gives each icon `tf2-icons.js` does not know (no `data-ic`) its own keyframes (dsBot, dsSway, dsWrench, dsBeat ...), only inside `prefers-reduced-motion: no-preference`. Chevrons stay still. Add a new icon name there when you add a new icon.
+
 ## v3.49.0 - Dashboard redesign (visual only)
 - Reference: the owner's phone mockup (`turbofex-dashboard-phone-mockup.html`). The dashboard now has its OWN shell in `public/new-dashboard.html` (no `head2`/`foot2`, so no footer): a bottom bar on the phone (`#ds-bar`) and a side menu from 900px up (`#ds-menu`), both built by `dashboard.js` (`NAV`, `buildNav`, `goNav`) from the same open functions the cards already use. The bar items are Bots, Groups, Tools, Plugins, Account; Groups/Tools/Plugins work on the open bot or the only bot, otherwise they go to the list with a plain message. Leaving a group page with unsaved changes asks first (`TFGroups ... dirty()`).
 - `public/dashboard.css` was rewritten: its own tokens (near-black base, violet brand, feature colours vio/cyan/amber/pink/sky/ok/bad/fuc, no gold), light and dark through `html[data-theme]` set by `tf2-theme.js` (the theme button calls `TFTheme.toggle()`: instant, no reload). It no longer loads `tf2.css`. Feature colours (`.c-vio` etc.) must stay LAST in the file or the defaults override them.
