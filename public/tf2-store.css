@@ -16,7 +16,7 @@
 .shead h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
 
 /* Featured: swipe sideways */
-.pcar { display: flex; gap: 12px; overflow-x: auto; padding: 2px 16px 8px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.pcar { display: flex; gap: 12px; overflow-x: auto; padding: 2px 16px 8px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none; }
 .pcar::-webkit-scrollbar { display: none; }
 @media (min-width: 840px) { .pcar { padding-left: calc((100vw - 760px) / 2); padding-right: 16px; } }
 .pc.tile { position: relative; flex: none; display: flex; flex-direction: column; width: min(76vw, 280px); padding: 16px; border: 1px solid var(--line2); border-radius: 20px; scroll-snap-align: start; background: linear-gradient(160deg, rgb(var(--tc) / .2), var(--s1) 62%); }

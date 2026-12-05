@@ -277,6 +277,9 @@ test('v3.49.0 look: own shell (phone bar, side menu, theme switch), no footer, s
     assert.ok(/data-theme="light"/.test(css) && /@media \(min-width: 900px\)/.test(css) && /prefers-reduced-motion: no-preference/.test(css), 'light theme, desktop layout, motion only when allowed');
     assert.ok(!/#(?:d4af37|c9a227|e6c200)\b/i.test(css), 'no gold');
     assert.ok(/svg\[data-i\]:not\(\[data-ic\]\)/.test(css) && /@keyframes dsWrench/.test(css), 'every icon the site animator does not know has its own move');
+    const dj = fs.readFileSync(path.join(PUB, 'dashboard.js'), 'utf8');
+    assert.ok(/function sameShape/.test(dj) && /function copyText/.test(dj), 'a refresh that changed nothing must not redraw the page (no blinking, scroll and typing stay)');
+    assert.ok(!/scroll-snap-type[^;]*mandatory/.test(css) && !/#dash > \* \{ animation/.test(css), 'no forced snapping, no replaying entry animation');
     const ui = fs.readFileSync(path.join(PUB, 'dashboard-ui.js'), 'utf8');
     assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|\bstyle\b/.test(ui), 'the shared pieces only build nodes');
   } finally { s.close(); }

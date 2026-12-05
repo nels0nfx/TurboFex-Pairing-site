@@ -37,7 +37,36 @@
   var U = window.TFUi, shell = document.getElementById('shell'), eye = document.getElementById('dh-eye');
   function head(t, l, e) { title.textContent = t; lead.textContent = l; if (eye) eye.textContent = e || 'Dashboard'; }
   function retryNow() { if (view === 'bot') loadBot(); else if (view === 'list') load(); else location.reload(); }
-  function show() { var a = [].slice.call(arguments); box.textContent = ''; a.forEach(function (n) { if (n) box.appendChild(n); }); paintNav(); }
+  // Re-drawing the page every few seconds made it blink and threw away scroll positions, typed text and focus. So the new page is built
+  // off-screen first. When it has the same shape as what is on screen, nothing is replaced: only changed words are updated in place.
+  var KEEP = ['disabled', 'href', 'role', 'aria-selected', 'aria-current', 'aria-checked', 'data-i', 'type', 'class'];
+  function sameShape(x, y) {
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName) return false;
+    if (x.nodeType !== 1) return true;
+    if (x.nodeName.toLowerCase() === 'svg') return x.getAttribute('data-i') === y.getAttribute('data-i');   // the icon animator adds parts inside icons; they are not page content
+    for (var i = 0; i < KEEP.length; i++) if (x.getAttribute(KEEP[i]) !== y.getAttribute(KEEP[i])) return false;
+    var p = x.childNodes, q = y.childNodes;
+    if (p.length !== q.length) return false;
+    for (var k = 0; k < p.length; k++) if (!sameShape(p[k], q[k])) return false;
+    return true;
+  }
+  function copyText(x, y) {
+    if (x.nodeType === 3) { if (x.data !== y.data) x.data = y.data; return; }
+    if (x.nodeName.toLowerCase() === 'svg') return;
+    for (var k = 0; k < x.childNodes.length; k++) copyText(x.childNodes[k], y.childNodes[k]);
+  }
+  function show() {
+    var a = [].slice.call(arguments).filter(Boolean), next = document.createElement('div'), same, i, side, left = 0;
+    a.forEach(function (n) { next.appendChild(n); });
+    same = next.childNodes.length === box.childNodes.length;   // (a part can hold several nodes, so count what was really added)
+    for (i = 0; same && i < next.childNodes.length; i++) same = sameShape(box.childNodes[i], next.childNodes[i]);
+    if (same) { for (i = 0; i < box.childNodes.length; i++) copyText(box.childNodes[i], next.childNodes[i]); return paintNav(); }
+    side = box.querySelector('.dh-side'); if (side) left = side.scrollLeft;
+    box.textContent = '';
+    while (next.firstChild) box.appendChild(next.firstChild);
+    side = box.querySelector('.dh-side'); if (side && left) side.scrollLeft = left;
+    paintNav();
+  }
   function msg(text, err) {
     var n = el('div', { class: 'dh-msg' + (err ? ' err' : ''), role: err ? 'alert' : 'status' }, U.ico(err ? 'warn' : 'info'), el('span', { text: text }));
     if (err && /reach the site|connection/i.test(text)) n.appendChild(el('button', { class: 'tryagain', type: 'button', text: 'Try again', onclick: retryNow }));   // honest: only for a lost connection
@@ -108,7 +137,7 @@
   }
   function numberCard() {
     var num = el('input', { class: 'dh-input', type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '+234 801 234 5678', 'aria-label': 'Your WhatsApp number' });
-    var code = el('input', { class: 'dh-input', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '6-digit code', 'aria-label': 'Your code' });
+    var code = el('input', { class: 'dh-input ds-code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '6-digit code', 'aria-label': 'Your code' });
     var out = el('div'), step2 = el('div', { class: 'dh-step2' });
     var send = el('button', { class: 'dh-btn main', type: 'button', text: 'Send my code' });
     var go = el('button', { class: 'dh-btn main', type: 'button', text: 'Sign in' });
@@ -134,27 +163,33 @@
       }).catch(function () { go.disabled = false; say('Could not reach the site. Try again.', true); });
     });
     step2.appendChild(code); step2.appendChild(el('div', { class: 'dh-btns' }, go));
-    return el('div', { class: 'dh-card' }, el('div', { class: 'dh-row' }, U.tile('phone', 'sky'), el('div', { class: 'grow' }, el('h2', { text: 'Sign in with your number' }))),
-      el('p', { text: 'Your bot sends a code to your own WhatsApp chat. Use the number the bot runs on.' }),
+    return el('div', { class: 'dh-card' }, el('div', { class: 'dh-row' }, U.tile('phone', 'sky'), el('div', { class: 'grow' }, el('h2', { text: 'Sign in with your number' }), el('p', { text: 'Your bot sends a code to your own WhatsApp chat. Use the number the bot runs on.' }))),
       el('div', { class: 'dh-field' }, num), el('div', { class: 'dh-btns' }, send), out, step2);
   }
+  function step(icon, color, n, text) { return el('li', null, U.tile(icon, color, true), el('div', { class: 'grow' }, el('b', { text: 'Step ' + n }), text)); }
   function viewSignedOut(problem) {
-    head('Your dashboard', 'Sign in with your WhatsApp number to see your bots.');
+    head('Welcome back', 'Sign in with your WhatsApp number. No password needed.', 'Sign in');
     show(
       problem ? msg(problem, true) : null,
+      el('div', { class: 'ds-hero' },
+        el('div', { class: 'ds-orb' }, U.tile('bot', 'vio')),
+        el('h2', { text: 'Run your bot from anywhere' }),
+        el('p', { text: 'See your bots, change their settings and look after your WhatsApp groups, all from your phone.' }),
+        el('div', { class: 'ds-feat' }, U.pill('Bots', 'vio'), U.pill('Groups', 'cyan'), U.pill('Tools', 'amber'), U.pill('Plugins', 'pink'))
+      ),
       el('div', { class: 'dh-card' },
-        el('div', { class: 'dh-row' }, U.tile('link', 'vio'), el('div', { class: 'grow' }, el('h2', { text: 'Get your sign-in link' }))),
-        el('ol', { class: 'dh-steps' },
-          el('li', null, el('span', null, 'Open the chat with your own bot in WhatsApp (the number you linked).')),
-          el('li', null, el('span', null, 'Send ', el('code', { text: '.dashboard' }), ' (use your own prefix if it is not a dot).')),
-          el('li', null, el('span', null, 'Tap the link the bot sends back. It works once and for 5 minutes.'))
+        el('div', { class: 'dh-row' }, U.tile('link', 'vio'), el('div', { class: 'grow' }, el('h2', { text: 'Sign in with a link' }), el('p', { text: 'The quickest way. The link works once and for 5 minutes.' }))),
+        el('ol', { class: 'ds-steps3' },
+          step('phone', 'ok', 1, 'Open the chat with your own bot in WhatsApp (the number you linked).'),
+          step('send', 'sky', 2, el('span', null, 'Send ', el('code', { text: '.dashboard' }), ' (use your own prefix if it is not a dot).')),
+          step('link', 'vio', 3, 'Tap the link the bot sends back.')
         ),
-        el('p', { text: 'No link? Your bot may be older than this feature, or not linked on this site. Link your number once more and update the bot.' }),
+        el('p', { class: 'ds-hint', text: 'No link? Your bot may be older than this feature, or not linked on this site. Link your number once more and update the bot.' }),
         el('div', { class: 'dh-btns' }, el('a', { class: 'dh-btn main dh-a', href: '/pair', text: 'Link your number' }), el('a', { class: 'dh-btn dh-a', href: '/deploy', text: 'Deploy a bot' }))
       ),
+      el('div', { class: 'ds-or' }, el('span', { text: 'or' })),
       numberCard()
     );
-    head('Your dashboard', 'Sign in with your WhatsApp number to see your bots.', 'Welcome');
   }
   function botCard(b, now) {
     var c = el('div', { class: 'dh-card' });

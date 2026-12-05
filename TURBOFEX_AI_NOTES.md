@@ -6,6 +6,12 @@
 Last updated: 2026-11-29 (pair site v3.39.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
+## v3.49.2 - no blinking, steady tab rows, new sign-in page
+- CAUSE of the blinking: the dashboard polls every 4 seconds and `show()` rebuilt the whole page each time (and my entry animation replayed), which also reset scroll positions of the group chip row. FIX: `show()` builds the new page off-screen and, when it has the same shape (`sameShape`, which ignores SVG insides because `tf2-icons.js` adds parts to icons), only copies changed text (`copyText`); otherwise it replaces and keeps the chip row's `scrollLeft`. Do not bring back a per-render entry animation or `scroll-snap-type: mandatory`.
+- `touch-action: manipulation` on `html` in `tf2.css` and `dashboard.css` stops double-tap zoom (pinch zoom stays for accessibility). The store carousel `.pcar` snaps with `proximity` now.
+- Sign-in page (`viewSignedOut`): hero, three numbered steps, "or", number and code card with a large code field. Logic untouched.
+- A bot that still said "not open yet" was calling the old Render address (Render answers 503 when asleep). Bot v2.3.0 (`core/siteurl.js`) replaces any old `turbofex*.onrender.com` address by the new site.
+
 ## v3.49.1 - icon motion
 - `TFUi.ico` sets `data-i=<name>`; `dashboard.css` gives each icon `tf2-icons.js` does not know (no `data-ic`) its own keyframes (dsBot, dsSway, dsWrench, dsBeat ...), only inside `prefers-reduced-motion: no-preference`. Chevrons stay still. Add a new icon name there when you add a new icon.
 
