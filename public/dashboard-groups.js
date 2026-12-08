@@ -170,7 +170,7 @@
         el('button', { class: 'dh-btn', type: 'button', text: 'Refresh', onclick: function () { st.note = null; ask(); } }));
       var card = el('div', { class: 'dh-card' }, head);
       (s.list || []).forEach(function (g) {
-        card.appendChild(el('button', { class: 'dh-gitem', type: 'button', onclick: function () { st.hd = g.h; st.mod = 'overview'; st.draft = {}; st.note = null; st.snap.group = null; c.redraw(); ask(g.h); load(); } },
+        card.appendChild(el('button', { class: 'dh-gitem', type: 'button', 'data-k': g.h, onclick: function () { st.hd = g.h; st.mod = 'overview'; st.draft = {}; st.note = null; st.snap.group = null; c.redraw(); ask(g.h); load(); } },
           el('span', { class: 'dh-gname', text: g.name }), el('span', { class: 'dh-gsize', text: g.size + ' members' })));
       });
       out.push(card);

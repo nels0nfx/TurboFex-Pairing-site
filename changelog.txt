@@ -1,4 +1,7 @@
 CHANGED IN THE NEXT VERSION
+- FIXED (pairsite v4.0.3): the dashboard blinked every few seconds. It now redraws only when something really changed, and the slide-in plays only when you open a page.
+- FIXED (pairsite v4.0.3): a row you swiped sideways (the tabs inside a group or Bot settings) jumped back to the start. It now stays where you left it.
+- FIXED (pairsite v4.0.3): the bottom bar and tile icons were all violet. Each one has its own colour again.
 - FIXED (pairsite v4.0.1): `npm test` failed on 6 deploy tests and `/download/index.js` gave a 404. The one-file launcher in `downloads/launcher.js` was out of date (it had only 2 of the 3 placeholders the site fills in) and did not match its own record `launcher.json` (11626 bytes noted, 11620 real). It is now replaced with the newest launcher from bot v2.2.10 (`tools/deploy-index.js`) using the site's own tool, so the Deploy page's download works again and all 40 deploy tests pass.
 - NEW (pairsite v4.0.0): the dashboard has a new look and layout. Five sections: Home, Groups, Tools, Plugins and Account, with a bottom bar on phones and a side menu on computers. The same colours and dark/light switch as the rest of the site.
 - NEW (pairsite v4.0.0): a bot chip at the top shows which bot you are working on (green dot when online). With more than one bot, tap it to switch.

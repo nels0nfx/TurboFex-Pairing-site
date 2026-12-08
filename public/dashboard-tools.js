@@ -135,7 +135,7 @@
         var inp = el('input', { class: 'dh-input', type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Type RESTORE to confirm', placeholder: 'Type RESTORE', maxlength: '10' }); inp.value = st.confirm || '';
         inp.addEventListener('input', function () { st.confirm = inp.value; });
         card.appendChild(el('div', { class: 'dh-field' }, el('b', { text: 'This restore would change:' }), list, el('small', { text: 'Values are not shown here. Type RESTORE to go ahead. This preview runs out after a couple of minutes.' }), inp,
-          el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn bad', type: 'button', text: 'Restore these settings', disabled: dis(), onclick: function () {
+          el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn bad', type: 'button', 'data-k': pv.code, text: 'Restore these settings', disabled: dis(), onclick: function () {
             if ((inp.value || '').trim() !== 'RESTORE') { st.note = c.msg('Type RESTORE to confirm.', true); return c.redraw(); }
             act({ action: 'backup-apply', code: pv.code, confirm: 'RESTORE' }, 'Restoring the settings…').then(function () { st.confirm = ''; });
           } }))));

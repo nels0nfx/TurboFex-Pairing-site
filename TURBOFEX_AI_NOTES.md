@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-07 (pair site v4.0.0; section 0 completed after checking all of his messages)
+Last updated: 2026-12-08 (pair site v4.0.3)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -89,6 +89,9 @@ cd ~/TurboFex-Pairing-site && rm -rf ~/tfx-tmp && mkdir ~/tfx-tmp && unzip -o ~/
 - SUPERSEDED 2026-11-23: any full-screen loading screen (start-up logo screen, page-load screen) is removed; only local loaders remain.
 - SUPERSEDED 2026-11-23: the 0.18 s colour fade on theme switch (it made parts flash light); the switch is instant.
 - SUPERSEDED 2026-12-04: the first dashboard menu item "Bots" is called "Home".
+
+## v4.0.3 - Dashboard redraw rule
+- The page polls every 4 s. `show()` in `public/dashboard.js` redraws only when the content changed. A button or row whose action depends on an id or code that is not visible must carry it in `data-k`. Do not set `--c` on `.dh-tile`, `.dh-tilei` or `.dh-navbtn` themselves (it overrides the colour classes).
 
 ## v3.48.0 - User dashboard, phase 5c (group admins)
 - Grants live on the bot record: `rec.admins` = [{id (from the bot), nh (hash of the number), l (masked), label, at}] (max 10). Added only after the bot confirms `admins.add` (the number is in the command args only until signed, `WIPE` in dashctl.js; the hash and mask are kept in `c.meta`). Removing is done on the site at once and the bot is told best-effort. `MIN_ADMINS` 2002009.

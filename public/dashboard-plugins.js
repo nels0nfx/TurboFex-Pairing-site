@@ -49,7 +49,7 @@
       if (!s.running) card.appendChild(c.msg('Plugins are not running on this bot right now.', true));
       if (!s.items.length) { card.appendChild(el('p', { text: 'No plugins are installed yet. Look in the store below.' })); return card; }
       s.items.forEach(function (p) {
-        var row = el('div', { class: 'dh-field' }, el('b', { text: p.name + ' ' + p.version }));
+        var row = el('div', { class: 'dh-field', 'data-k': p.id }, el('b', { text: p.name + ' ' + p.version }));
         row.appendChild(el('small', { text: (p.on ? 'On' : 'Off' + (p.reason ? ' (' + p.reason + ')' : '')) + (p.comes ? ' · comes with the bot' : '') + (p.store ? ' · from the store' : '') }));
         if (p.about) row.appendChild(el('p', { text: p.about }));
         if (p.commands.length) row.appendChild(el('small', { text: 'Commands: ' + p.commands.join(', ') }));
@@ -76,7 +76,7 @@
       var inp = el('input', { class: 'dh-input', type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Type the plugin name to confirm', placeholder: p.id, maxlength: '41' }); inp.value = st.confirm || '';
       inp.addEventListener('input', function () { st.confirm = inp.value; });
       card.appendChild(inp);
-      card.appendChild(el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: p.update ? 'Update' : 'Install', disabled: dis(), onclick: function () {
+      card.appendChild(el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', 'data-k': p.id + ' ' + p.code, text: p.update ? 'Update' : 'Install', disabled: dis(), onclick: function () {
         if ((inp.value || '').trim() !== p.id) { st.note = c.msg('Type the plugin name (' + p.id + ') to confirm.', true); return c.redraw(); }
         act({ action: 'install', id: p.id, code: p.code, confirm: inp.value.trim() }, 'Installing…').then(function () { st.confirm = ''; });
       } })));
@@ -92,7 +92,7 @@
       card.appendChild(el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Search the store', disabled: dis(), onclick: searchStore })));
       if (s.listNote) card.appendChild(c.msg(s.listNote, true));
       (s.list || []).forEach(function (p) {
-        var row = el('div', { class: 'dh-field' }, el('b', { text: p.name + ' ' + p.version }), el('small', { text: p.by ? 'By ' + p.by : '' }), el('p', { text: p.about }));
+        var row = el('div', { class: 'dh-field', 'data-k': p.id }, el('b', { text: p.name + ' ' + p.version }), el('small', { text: p.by ? 'By ' + p.by : '' }), el('p', { text: p.about }));
         row.appendChild(el('div', { class: 'dh-btns' }, p.have ? el('small', { text: 'Installed' }) : el('button', { class: 'dh-btn', type: 'button', text: 'See what it asks for', disabled: dis(), onclick: function () { st.confirm = ''; act({ action: 'prepare', id: p.id }, 'The bot is checking the plugin…'); } })));
         card.appendChild(row);
       });

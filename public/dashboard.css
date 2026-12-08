@@ -4,6 +4,7 @@
 body.dhpage main { padding-bottom: 8px; }
 .dh-col { max-width: 1040px; }
 #dash { --sc: var(--vio); }
+/* each piece's own colour. The pieces below must not set --c themselves, or it beats these and every icon turns violet. */
 #dash .c-vio { --c: var(--vio); } #dash .c-cyan { --c: var(--cyan); } #dash .c-amber { --c: var(--warn); } #dash .c-pink { --c: var(--pink); } #dash .c-sky { --c: var(--sky); } #dash .c-bad { --c: var(--bad); } #dash .c-fuc { --c: var(--fuc); } #dash .c-ok { --c: var(--ok); }
 
 /* ---------- the frame ---------- */
@@ -11,7 +12,7 @@ body.dhpage main { padding-bottom: 8px; }
 #dash .dh-app[data-sec="groups"] { --sc: var(--cyan); } #dash .dh-app[data-sec="tools"] { --sc: var(--warn); } #dash .dh-app[data-sec="plugins"] { --sc: var(--pink); } #dash .dh-app[data-sec="account"] { --sc: var(--sky); }
 #dash .dh-col2 { min-width: 0; }
 #dash .dh-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; justify-content: space-around; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); background: rgb(var(--bgc) / .9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
-#dash .dh-navbtn { --c: var(--vio); position: relative; flex: 1; max-width: 96px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 2px; border: 0; background: none; color: var(--m); font-size: 11px; cursor: pointer; font-family: inherit; }
+#dash .dh-navbtn { position: relative; flex: 1; max-width: 96px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 2px; border: 0; background: none; color: var(--m); font-size: 11px; cursor: pointer; font-family: inherit; }
 #dash .dh-navbtn svg { width: 24px; height: 24px; transition: transform .2s; }
 #dash .dh-navbtn[aria-current="page"] { color: rgb(var(--c)); font-weight: 600; }
 #dash .dh-navbtn[aria-current="page"] svg { transform: translateY(-1px) scale(1.06); }
@@ -40,8 +41,8 @@ body.dhpage main { padding-bottom: 8px; }
 #dash .dh-grow { flex: 1; min-width: 0; }
 #dash .dh-name { color: var(--t); font-weight: 600; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #dash .dh-state { font-size: 12.5px; color: var(--m); margin-top: 1px; }
-#dash .dh-tilei { --c: var(--vio); width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 14px; color: rgb(var(--c)); background: rgb(var(--c) / .14); border: 1px solid rgb(var(--c) / .3); }
-#dash .dh-tilei svg { width: 22px; height: 22px; }
+#dash .dh-tilei { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 14px; color: rgb(var(--c)); background: rgb(var(--c) / .14); border: 1px solid rgb(var(--c) / .3); }
+#dash .dh-tile .dh-tilei svg, #dash .dh-tilei svg { width: 22px; height: 22px; }
 #dash .dh-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; color: rgb(var(--ok)); background: rgb(var(--ok) / .13); border: 1px solid rgb(var(--ok) / .3); }
 #dash .dh-pill.warn { color: rgb(var(--warn)); background: rgb(var(--warn) / .13); border-color: rgb(var(--warn) / .3); }
 #dash .dh-pill .dh-dot { width: 7px; height: 7px; flex-basis: 7px; box-shadow: none; background: currentColor; }
@@ -95,10 +96,9 @@ body.dhpage main { padding-bottom: 8px; }
 
 /* ---------- shortcut tiles (Home and the Tools menu) ---------- */
 #dash .dh-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; }
-#dash .dh-tile { --c: var(--vio); position: relative; text-align: left; display: flex; flex-direction: column; gap: 10px; min-height: 112px; padding: 14px; border-radius: 20px; border: 1px solid var(--line2); background: var(--s1); color: var(--t); cursor: pointer; font-family: inherit; transition: transform .15s, border-color .15s; }
+#dash .dh-tile { position: relative; text-align: left; display: flex; flex-direction: column; gap: 10px; min-height: 112px; padding: 14px; border-radius: 20px; border: 1px solid var(--line2); background: var(--s1); color: var(--t); cursor: pointer; font-family: inherit; transition: transform .15s, border-color .15s; }
 #dash .dh-tile:active { transform: scale(.98); }
 #dash .dh-tile:hover { border-color: rgb(var(--c) / .5); }
-#dash .dh-tile .dh-tilei { --c: inherit; }
 #dash .dh-tile b { display: block; font-size: 15px; }
 #dash .dh-tile small { display: block; color: var(--m); font-size: 12.5px; line-height: 1.35; margin-top: -6px; }
 #dash .dh-tile .dh-go { position: absolute; top: 14px; right: 12px; width: 16px; height: 16px; color: var(--d); }
@@ -175,7 +175,7 @@ body.dhpage main { padding-bottom: 8px; }
   #dash .dh-tiles.four { grid-template-columns: repeat(4, 1fr); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #dash .dh-content > * { animation: dhUp .26s ease both; }
+  #dash .dh-content.dh-fresh > * { animation: dhUp .26s ease both; }
   #dash .dh-dot.on { animation: dhPulse 2.4s ease-in-out infinite; }
   .dh-sheet { animation: dhSheet .26s cubic-bezier(.2, .8, .2, 1) both; }
 }

@@ -86,22 +86,43 @@
     subbar = el('div', { class: 'dh-sub' }); content = el('div', { class: 'dh-content' });
     app.appendChild(navEl); app.appendChild(el('div', { class: 'dh-col2' }, subbar, content)); box.appendChild(app);
   }
+  // v4.0.2: the page checks the bot every few seconds. It only redraws what really changed, so nothing blinks and a swiped row stays put.
+  var pageKey = '';
+  function stamp(n) {   // what a piece looks like right now. Drawings are skipped: tf2-icons.js adds to them after they are drawn.
+    if (n.nodeType === 3) return n.nodeValue;
+    if (n.nodeName.toLowerCase() === 'svg') return '<svg>';
+    var s = '<' + n.nodeName, i;
+    for (i = 0; i < n.attributes.length; i++) s += ' ' + n.attributes[i].name + '=' + n.attributes[i].value;
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(n.nodeName)) s += ' now=' + n.value;
+    s += '>';
+    for (i = 0; i < n.childNodes.length; i++) s += stamp(n.childNodes[i]);
+    return s + '</>';
+  }
+  function same(parent, nodes) {
+    var a = [].map.call(parent.childNodes, stamp), b = nodes.map(stamp);
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  function put(parent, nodes) { if (same(parent, nodes)) return false; parent.textContent = ''; nodes.forEach(function (n) { parent.appendChild(n); }); return true; }
   function paintShell() {
     var s = secOf(); app.setAttribute('data-sec', s);
     [].forEach.call(navEl.children, function (b) { if (b.getAttribute('data-sec') === s) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    subbar.textContent = '';
     var withBot = ['bot', 'groups', 'owner', 'tools', 'toolshub', 'admins', 'plugins', 'gate'].indexOf(view) >= 0 && data.bots && data.bots.length;
-    if (!withBot) return;
+    if (!withBot) return put(subbar, []);
     var b = botById(view === 'bot' ? botId : (botId || cur)) || botById(pickBot()), many = data.bots.length > 1;
-    subbar.appendChild(el('button', { class: 'dh-chip' + (many ? '' : ' one'), type: 'button', 'aria-label': many ? 'Choose a bot. Now: ' + (b ? b.label : '') : 'Bot: ' + (b ? b.label : ''), onclick: many ? chooseBot : null },
-      el('i', { class: 'dh-dot' + (b && b.online ? ' on' : '') }), el('span', { text: b ? (b.label || 'Bot') : 'Bot' }), many ? ico('chevD') : null));
+    put(subbar, [el('button', { class: 'dh-chip' + (many ? '' : ' one'), type: 'button', 'aria-label': many ? 'Choose a bot. Now: ' + (b ? b.label : '') : 'Bot: ' + (b ? b.label : ''), onclick: many ? chooseBot : null },
+      el('i', { class: 'dh-dot' + (b && b.online ? ' on' : '') }), el('span', { text: b ? (b.label || 'Bot') : 'Bot' }), many ? ico('chevD') : null)]);
   }
   function show() {
     var nodes = [].slice.call(arguments);
     if (!(data && data.signedIn)) { app = null; box.textContent = ''; nodes.forEach(function (n) { if (n) box.appendChild(n); }); return; }
     if (!app || app.parentNode !== box) buildApp();
-    paintShell(); content.textContent = '';
-    nodes.forEach(function (n) { if (n) content.appendChild(n); });
+    paintShell();
+    var key = [view, tab, botId, gateSec].join('|'), fresh = key !== pageKey, side = content.querySelector('.dh-side'), x = side ? side.scrollLeft : 0;
+    var next = nodes.filter(Boolean);
+    if (!fresh && same(content, next)) return;
+    pageKey = key; content.className = 'dh-content' + (fresh ? ' dh-fresh' : '');   // the slide-in is only for a newly opened page
+    content.textContent = ''; next.forEach(function (n) { content.appendChild(n); });
+    var side2 = content.querySelector('.dh-side'); if (side2 && !fresh) side2.scrollLeft = x;   // keep the swiped row where you left it
   }
   // a bottom sheet to choose the bot (only when there is more than one)
   var sheetEl = null;
@@ -198,7 +219,7 @@
       fact('Version', b.version || 'not reported'), fact('Running for', b.online ? span(b.uptime) : '–'), fact('Mode', b.mode || '–'), fact('Runs on', b.platform || '–')
     ));
     var btns = el('div', { class: 'dh-btns' });
-    btns.appendChild(el('button', { class: 'dh-btn main', type: 'button', text: 'Manage', onclick: function () { openBot(b.id); } }));
+    btns.appendChild(el('button', { class: 'dh-btn main', type: 'button', 'data-k': b.id, text: 'Manage', onclick: function () { openBot(b.id); } }));
     var un = el('button', { class: 'dh-btn bad', type: 'button', text: 'Unlink' });
     un.addEventListener('click', function () {
       if (un.dataset.sure !== '1') { un.dataset.sure = '1'; un.textContent = 'Tap again to unlink'; setTimeout(function () { un.dataset.sure = ''; un.textContent = 'Unlink'; }, 5000); return; }
@@ -218,7 +239,7 @@
       out.push(el('h2', { class: 'dh-sec', text: 'Groups you help manage' }));
       helping.forEach(function (h) {
         out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'A bot owned by ' + (h.owner || 'someone') }), el('small', { text: 'You were invited as a group admin' + (h.as ? ' (' + h.as + ')' : '') + '. You can change the settings of the groups where you are an admin.' }),
-          el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Open my groups', disabled: h.online ? null : 'disabled', onclick: function () { openAdminGroups(h); } })), h.online ? '' : el('small', { text: 'The bot is offline right now.' })));
+          el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', 'data-k': h.id, text: 'Open my groups', disabled: h.online ? null : 'disabled', onclick: function () { openAdminGroups(h); } })), h.online ? '' : el('small', { text: 'The bot is offline right now.' })));
       });
     }
     out.push(el('p', { class: 'dh-small', text: 'Bot missing? Link its number once more on the Pair page, then update the bot.' }));

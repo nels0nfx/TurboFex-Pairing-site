@@ -41,7 +41,7 @@
       var card = el('div', { class: 'dh-card' }, el('h2', { text: 'Group admins' }), el('p', { text: 'A group admin signs in on this page with their own WhatsApp number (the code is sent to them by your bot). They see only the groups where they are an admin, and only the group settings: no owner tools, keys, backup, plugins or bot settings. Kick and lock modes need your permission per group (in the group\'s "Group admins" settings). You are told in WhatsApp about every change, and each change shows in the activity list with their name.' }));
       if (!s.admins.length) card.appendChild(el('p', { text: 'No group admins yet.' }));
       s.admins.forEach(function (a) {
-        var row = el('div', { class: 'dh-field' }, el('b', { text: a.label }), el('small', { text: a.l + ' · invited ' + c.ago(a.at) }));
+        var row = el('div', { class: 'dh-field', 'data-k': a.id }, el('b', { text: a.label }), el('small', { text: a.l + ' · invited ' + c.ago(a.at) }));
         row.appendChild(el('div', { class: 'dh-btns' }, c.sure('Remove', 'Tap again to remove', 'bad', function () { act({ action: 'remove', id: a.id }, 'Removing…'); })));
         card.appendChild(row);
       });
