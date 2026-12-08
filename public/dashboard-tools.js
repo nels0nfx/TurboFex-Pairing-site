@@ -41,7 +41,7 @@
 
     // ---------- the three cards ----------
     function broadcastCard() {
-      var s = st.snap, run = s.bc, card = el('div', { class: 'dh-card' }, window.TFUi.head('send', 'amber', 'Broadcast'), el('p', { text: 'Send one announcement to every group the bot is in. It goes out slowly, one group every few seconds, so the number stays safe. It starts as soon as you confirm here.' }));
+      var s = st.snap, run = s.bc, card = el('div', { class: 'dh-card' }, el('h2', { text: 'Broadcast' }), el('p', { text: 'Send one announcement to every group the bot is in. It goes out slowly, one group every few seconds, so the number stays safe. It starts as soon as you confirm here.' }));
       if (run) {
         card.appendChild(el('div', { class: 'dh-facts' }, c.fact('Sent', run.sent + ' of ' + run.total), c.fact('Failed', String(run.failed)), c.fact('State', run.stopping ? 'Stopping' : 'Sending')));
         card.appendChild(el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn bad', type: 'button', text: run.stopping ? 'Stopping…' : 'Stop', disabled: run.stopping || !can() ? 'disabled' : null, onclick: function () { act({ action: 'bc-stop' }, 'Stopping after the current group.'); } })));
@@ -74,12 +74,12 @@
       return row;
     }
     function keysCard() {
-      var s = st.snap, card = el('div', { class: 'dh-card' }, window.TFUi.head('key', 'cyan', 'API keys'), el('p', { text: 'Keys let the bot use outside services. Show reads a key back from the bot and keeps it on screen for 30 seconds.' }));
+      var s = st.snap, card = el('div', { class: 'dh-card' }, el('h2', { text: 'API keys' }), el('p', { text: 'Keys let the bot use outside services. Show reads a key back from the bot and keeps it on screen for 30 seconds.' }));
       (s.keys || []).forEach(function (k) { card.appendChild(keyRow(k)); });
       return card;
     }
     function resetCard() {
-      var s = st.snap, card = el('div', { class: 'dh-card' }, window.TFUi.head('reset', 'bad', 'Reset settings'), el('p', { text: 'Puts the bot-wide settings back to the defaults after a 5 second countdown. Kept: owners, the banned list, API keys, reminders, group settings, your data and the login.' }));
+      var s = st.snap, card = el('div', { class: 'dh-card' }, el('h2', { text: 'Reset settings' }), el('p', { text: 'Puts the bot-wide settings back to the defaults after a 5 second countdown. Kept: owners, the banned list, API keys, reminders, group settings, your data and the login.' }));
       var btns = el('div', { class: 'dh-btns' });
       if (s.reset.active) { card.appendChild(c.msg('A reset is counting down…')); btns.appendChild(el('button', { class: 'dh-btn main', type: 'button', text: 'Undo (stop it)', disabled: dis(), onclick: function () { act({ action: 'reset-undo' }, 'Asked the bot to stop it.'); } })); }
       else {
@@ -113,7 +113,7 @@
       fr.readAsText(file);
     }
     function backupCard() {
-      var s = st.snap, card = el('div', { class: 'dh-card' }, window.TFUi.head('archive', 'sky', 'Backup'),
+      var s = st.snap, card = el('div', { class: 'dh-card' }, el('h2', { text: 'Backup' }),
         el('p', { text: 'Download the bot\'s saved settings as a file, or put the bot settings back from a backup. The file holds your API keys, so keep it private. A restore never replaces group settings, owners, reminders or the login, and it can be undone for 10 minutes.' }));
       if (!s.backup) { card.appendChild(c.msg('Update the bot to version 2.2.7 or newer to use backups here.', true)); return card; }
       var btns = el('div', { class: 'dh-btns' });
@@ -145,7 +145,7 @@
 
     function render() {
       if (!st) return [];
-      var back = el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: '← Back to the bot', onclick: c.back }));
+      var back = (c.noBack ? null : el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: c.backText || '← Back to the bot', onclick: c.back })));
       var s = st.snap;
       if (!s) return [back, st.note];
       if (!s.supported) return [back, c.msg('Update the bot to version 2.2.6 or newer to use the owner tools. It is on ' + (s.version || 'an unknown version') + ' now.', true)];

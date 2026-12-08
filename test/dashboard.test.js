@@ -264,23 +264,68 @@ test('the page: served at /dashboard, listed in the menu, no inline script or st
   } finally { s.close(); }
 });
 
-test('v3.49.0 look: own shell (phone bar, side menu, theme switch), no footer, shared scripts only, all pieces served', async () => {
+
+// ---------- v4.0.0: the new dashboard layout (five sections) ----------
+test('the dashboard has five sections, the page scripts keep every feature, and nothing is built from HTML text', async () => {
+  const js = fs.readFileSync(path.join(PUB, 'dashboard.js'), 'utf8');
+  const all = ['dashboard.js', 'dashboard-groups.js', 'dashboard-tools.js', 'dashboard-plugins.js', 'dashboard-admins.js'].map((f) => fs.readFileSync(path.join(PUB, f), 'utf8')).join('\n');
+  for (const s of ["['home', 'Home'", "['groups', 'Groups'", "['tools', 'Tools'", "['plugins', 'Plugins'", "['account', 'Account'"]) assert.ok(js.includes(s), s + ' is in the bottom bar');
+  // every feature of the old pages is still reachable
+  for (const api of ['/api/dash/code-send', '/api/dash/code-verify', '/api/dash/cmd', '/api/dash/pause', '/api/dash/logout', '/api/dash/logout-all', '/api/dash/delete-account', '/api/dash/unlink', '/api/dash/redeem']) assert.ok(js.includes(api), api);
+  for (const w of ['Broadcast', 'API keys', 'Backup', 'Reset settings', 'Bot settings', 'Group admins', 'Check for updates', 'Update now', 'Restart bot', 'Save changes', 'Refresh status', 'Sign out everywhere', 'Delete my account', 'Appearance']) assert.ok(js.includes(w) || all.includes(w), w);
+  for (const h of ['TFGroups', 'TFTools', 'TFPlugins', 'TFAdmins']) assert.ok(js.includes(h + '.create'), h + ' is still used');
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(all), 'the page never turns text into HTML');
+  assert.ok(!/style=|\.setAttribute\('style'/.test(js), 'no inline styles (the site security rule)');
+  const css = fs.readFileSync(path.join(PUB, 'dashboard.css'), 'utf8');
+  for (const sel of ['.dh-nav', '.dh-navbtn', '.dh-chip', '.dh-tile', '.dh-sheet', '.dh-empty', '.dh-seg']) assert.ok(css.includes(sel), sel + ' is styled');
+  assert.ok(/@media \(min-width: 960px\)[\s\S]*\.dh-nav[\s\S]*position: sticky/.test(css), 'on a computer the bar becomes a side menu');
+  assert.ok(!/gold|#d4a|#c9a/i.test(css), 'no gold');
   const s = await boot();
   try {
     const html = await (await fetch(`${s.base}/dashboard`)).text();
-    assert.ok(/id="ds-bar"/.test(html) && /id="ds-menu"/.test(html), 'the phone bar and the desktop side menu');
-    assert.ok(/id="ds-theme"/.test(html) && html.includes('/tf2-theme.js'), 'the shared theme switch');
-    assert.ok(!/<footer|class="foot|class="tabbar|tfx:foot/.test(html), 'no footer on this page');
-    assert.ok(!html.includes('/tf2.css'), 'the dashboard has its own stylesheet');
-    for (const f of ['dashboard-ui.js', 'dashboard.css', 'dashboard.js', 'tf2-icons.js']) assert.strictEqual((await fetch(`${s.base}/${f}`)).status, 200, f);
-    const css = fs.readFileSync(path.join(PUB, 'dashboard.css'), 'utf8');
-    assert.ok(/data-theme="light"/.test(css) && /@media \(min-width: 900px\)/.test(css) && /prefers-reduced-motion: no-preference/.test(css), 'light theme, desktop layout, motion only when allowed');
-    assert.ok(!/#(?:d4af37|c9a227|e6c200)\b/i.test(css), 'no gold');
-    assert.ok(/svg\[data-i\]:not\(\[data-ic\]\)/.test(css) && /@keyframes dsWrench/.test(css), 'every icon the site animator does not know has its own move');
-    const dj = fs.readFileSync(path.join(PUB, 'dashboard.js'), 'utf8');
-    assert.ok(/function sameShape/.test(dj) && /function copyText/.test(dj), 'a refresh that changed nothing must not redraw the page (no blinking, scroll and typing stay)');
-    assert.ok(!/scroll-snap-type[^;]*mandatory/.test(css) && !/#dash > \* \{ animation/.test(css), 'no forced snapping, no replaying entry animation');
-    const ui = fs.readFileSync(path.join(PUB, 'dashboard-ui.js'), 'utf8');
-    assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|\bstyle\b/.test(ui), 'the shared pieces only build nodes');
+    assert.ok(html.includes('class="dhpage"') && html.includes('dh-col') && !html.includes('<footer'), 'the dashboard page has no footer');
+  } finally { await s.close(); }
+});
+
+// ---- v4.0.0: the new dashboard layout (Home, Groups, Tools, Plugins, Account) ----
+test('dashboard layout (v4.0.0): five sections, every old feature still reachable, no inline styles, same page scripts', () => {
+  const js = fs.readFileSync(path.join(PUB, 'dashboard.js'), 'utf8');
+  const css = fs.readFileSync(path.join(PUB, 'dashboard.css'), 'utf8');
+  const html = fs.readFileSync(path.join(PUB, 'new-dashboard.html'), 'utf8');
+  // the bottom bar / side menu
+  const nav = js.match(/var NAV = \[(.*?)\];/)[1];
+  for (const label of ['Home', 'Groups', 'Tools', 'Plugins', 'Account']) assert.ok(nav.includes("'" + label + "'"), 'section ' + label);
+  assert.ok(!/'Bots'/.test(nav), 'the first section is Home, not Bots');
+  // every feature of the old bot page is still there
+  for (const fn of ['openGroups', 'openOwner', 'openTools', 'openPlugins', 'openAdmins', 'openAdminGroups', 'renderBot', 'viewAccount', 'viewBots']) assert.ok(new RegExp('function ' + fn + '\\b').test(js), fn + ' still exists');
+  for (const api of ['/api/dash/restart', '/api/dash/update', '/api/dash/settings', '/api/dash/pause', '/api/dash/unlink', '/api/dash/logout', '/api/dash/account/delete']) assert.ok(js.includes(api) || !fs.readFileSync(path.join(__dirname, '..', 'dash.js'), 'utf8').includes(api), api + ' is still called by the page (or does not exist on the site)');
+  for (const text of ['Health', 'Updates', 'Restart', 'Activity', 'Groups you help manage', 'Delete account', 'Sign out']) assert.ok(js.includes(text), text + ' is still on the page');
+  // the helper (invited admin) path and the offline / no-bot messages
+  assert.ok(/agroups/.test(js) && /kind: 'offline'/.test(js) && /kind: 'nobot'/.test(js));
+  // sub pages: Groups and Plugins are sections (no back row), Tools pages go back to the Tools menu
+  assert.ok(/noBack: true/.test(js) && /backText: '← Tools'/.test(js));
+  for (const f of ['dashboard-groups.js', 'dashboard-tools.js', 'dashboard-plugins.js', 'dashboard-admins.js']) assert.ok(/c\.noBack/.test(fs.readFileSync(path.join(PUB, f), 'utf8')), f + ' understands noBack');
+  // security rules of the site: no inline styles, no innerHTML in the page scripts
+  for (const f of ['dashboard.js', 'dashboard-groups.js', 'dashboard-tools.js', 'dashboard-plugins.js', 'dashboard-admins.js']) {
+    const s = fs.readFileSync(path.join(PUB, f), 'utf8');
+    assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(s), f + ' never builds HTML from text');
+    assert.ok(!/setAttribute\(\s*['"]style['"]|\.style\./.test(s), f + ' has no inline styles');
+  }
+  // the page loads the same scripts, and the look has the phone bar and the computer side menu
+  for (const src of ['dashboard.js', 'dashboard-groups.js', 'dashboard-tools.js', 'dashboard-plugins.js', 'dashboard-admins.js']) assert.ok(html.includes('/' + src), src + ' is loaded');
+  assert.ok(html.includes('class="dhpage"') && html.includes('id="dash"'), 'page hooks');
+  assert.ok(/\.dh-nav \{[^}]*position: fixed/.test(css) && /@media \(min-width: 960px\)[\s\S]*\.dh-nav \{[^}]*position: sticky/.test(css), 'bottom bar on phones, side menu on computers');
+  assert.ok(!/#[0-9a-f]{3,6}\b/i.test(css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/#dash\b/g, '').replace(/#fff\b/g, '')), 'colours come from the site tokens, not fixed hex values');
+  assert.ok(/prefers-reduced-motion: no-preference/.test(css), 'motion respects reduced motion');
+});
+
+test('dashboard layout (v4.0.0): the page is served and signed-out visitors see no menu', async () => {
+  const s = await boot();
+  try {
+    const r = await fetch(s.base + '/dashboard');
+    assert.strictEqual(r.status, 200);
+    const h = await r.text();
+    assert.ok(h.includes('/dashboard.css') && h.includes('/dashboard.js') && h.includes('class="dhpage"') && !h.includes('<footer'));
+    for (const f of ['/dashboard.css', '/dashboard.js', '/dashboard-groups.js', '/dashboard-tools.js', '/dashboard-plugins.js', '/dashboard-admins.js']) assert.strictEqual((await fetch(s.base + f)).status, 200, f);
   } finally { s.close(); }
 });

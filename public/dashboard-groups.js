@@ -166,12 +166,12 @@
       else if (!s.on) out.push(c.msg('The bot owner has hidden groups from the dashboard. In WhatsApp, send ".dashboard groups on" to show them.', true));
       else if (!s.list.length) out.push(c.msg('The bot is not in any group that can be shown here.'));
       if (st.note) out.push(st.note);
-      var head = el('div', { class: 'dh-row' }, el('div', { class: 'grow' }, el('h2', { text: 'Your groups' }), el('p', { text: s.at ? 'List taken ' + c.ago(s.at, s.now) + '. WhatsApp can be slow to list groups.' : '' })),
+      var head = el('div', { class: 'dh-row' }, el('div', null, el('h2', { text: 'Your groups' }), el('p', { text: s.at ? 'List taken ' + c.ago(s.at, s.now) + '. WhatsApp can be slow to list groups.' : '' })),
         el('button', { class: 'dh-btn', type: 'button', text: 'Refresh', onclick: function () { st.note = null; ask(); } }));
       var card = el('div', { class: 'dh-card' }, head);
       (s.list || []).forEach(function (g) {
         card.appendChild(el('button', { class: 'dh-gitem', type: 'button', onclick: function () { st.hd = g.h; st.mod = 'overview'; st.draft = {}; st.note = null; st.snap.group = null; c.redraw(); ask(g.h); load(); } },
-          window.TFUi ? TFUi.tile('groups', 'cyan', true) : null, el('span', { class: 'dh-gname', text: g.name }), el('span', { class: 'dh-gsize', text: g.size + ' members' }), window.TFUi ? TFUi.ico('cr', 'ds-ch') : null));
+          el('span', { class: 'dh-gname', text: g.name }), el('span', { class: 'dh-gsize', text: g.size + ' members' })));
       });
       out.push(card);
       return out;
@@ -179,15 +179,14 @@
     function groupPage() {
       var s = st.snap, g = cur(), m = manifest(), out = [];
       var listed = (s.list || []).filter(function (x) { return x.h === st.hd; })[0];
-      out.push(el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: owner ? '← Back to the bot' : '← All groups', onclick: function () { if (dirtyKeys().length && !window.confirm('Leave without saving your changes?')) return; if (owner) return c.back(); st.hd = null; st.draft = {}; st.note = null; c.redraw(); load(); } })));
+      out.push(el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: owner ? (c.backText || '← Back to the bot') : '← All groups', onclick: function () { if (dirtyKeys().length && !window.confirm('Leave without saving your changes?')) return; if (owner) return c.back(); st.hd = null; st.draft = {}; st.note = null; c.redraw(); load(); } })));
       if (!s.online) out.push(c.msg('The bot is offline, so changes are not possible. This page updates by itself when it is back.', true));
       else if (!s.control || s.paused || !s.remote) out.push(c.msg('Remote control is off for this bot, so changes are not possible.', true));
       if (st.note) out.push(st.note);
       if (!g || !m) { out.push(c.msg('Reading ' + (listed ? listed.name : 'the group') + ' from the bot…')); return out; }
       var side = el('div', { class: 'dh-side', role: 'tablist' });
       m.modules.forEach(function (mod) {
-        var look = (window.TFUi && TFUi.mods[mod.id]) || ['sliders', 'vio'];
-        var b = el('button', { class: 'dh-sidebtn c-' + look[1], type: 'button', role: 'tab', 'aria-selected': st.mod === mod.id ? 'true' : 'false' }, window.TFUi ? TFUi.ico(look[0]) : null, mod.title);
+        var b = el('button', { class: 'dh-sidebtn', type: 'button', role: 'tab', 'aria-selected': st.mod === mod.id ? 'true' : 'false', text: mod.title });
         b.addEventListener('click', function () { st.mod = mod.id; c.redraw(); });
         side.appendChild(b);
       });
@@ -203,13 +202,13 @@
     }
     function render() {
       if (!st) return [];
-      var back = el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: '← Back to the bot', onclick: c.back }));
+      var back = (c.noBack ? null : el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: c.backText || '← Back to the bot', onclick: c.back })));
       if (st.hd && st.snap && st.snap.supported) return groupPage();
       if (owner && st.snap && !st.snap.supported) return [back, c.msg('Update the bot to version 2.2.4 or newer to change its settings here. It is on ' + (st.snap.version || 'an unknown version') + ' now.', true)];
       if (owner) return [back, st.note || c.msg('Loading…')];
       return [back].concat(picker());
     }
-    return { open: open, close: close, tick: tick, render: render, dirty: function () { return !!st && dirtyKeys().length > 0; }, active: function () { return !!st; }, _: function () { return st; } };
+    return { open: open, close: close, tick: tick, render: render, active: function () { return !!st; }, _: function () { return st; } };
   }
   window.TFGroups = { create: create };
 })();

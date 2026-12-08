@@ -45,7 +45,7 @@
     var dis = function () { return can() ? null : 'disabled'; };
 
     function installedCard() {
-      var s = st.snap, card = el('div', { class: 'dh-card' }, window.TFUi.head('plug', 'pink', 'Installed plugins'));
+      var s = st.snap, card = el('div', { class: 'dh-card' }, el('h2', { text: 'Installed plugins' }));
       if (!s.running) card.appendChild(c.msg('Plugins are not running on this bot right now.', true));
       if (!s.items.length) { card.appendChild(el('p', { text: 'No plugins are installed yet. Look in the store below.' })); return card; }
       s.items.forEach(function (p) {
@@ -83,7 +83,7 @@
       return card;
     }
     function storeCard() {
-      var s = st.snap, card = el('div', { class: 'dh-card' }, window.TFUi.head('search', 'cyan', 'Plugin store'), el('p', { text: 'Plugins from the TurboFex store are checked and signed. You see what a plugin asks for before anything is installed.' }));
+      var s = st.snap, card = el('div', { class: 'dh-card' }, el('h2', { text: 'Plugin store' }), el('p', { text: 'Plugins from the TurboFex store are checked and signed. You see what a plugin asks for before anything is installed.' }));
       if (!s.store) { card.appendChild(c.msg('The plugin store is not open for this bot yet.', true)); return card; }
       var q = el('input', { class: 'dh-input', type: 'text', autocomplete: 'off', 'aria-label': 'Search the store', placeholder: 'Search by name (leave empty to see all)', maxlength: '40' }); q.value = st.q || '';
       q.addEventListener('input', function () { st.q = q.value; });
@@ -101,7 +101,7 @@
 
     function render() {
       if (!st) return [];
-      var back = el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: '← Back to the bot', onclick: c.back }));
+      var back = (c.noBack ? null : el('div', { class: 'dh-btns top' }, el('button', { class: 'dh-btn', type: 'button', text: c.backText || '← Back to the bot', onclick: c.back })));
       var s = st.snap;
       if (!s) return [back, st.note];
       if (!s.supported) return [back, c.msg('Update the bot to version 2.2.8 or newer to manage plugins here. It is on ' + (s.version || 'an unknown version') + ' now.', true)];

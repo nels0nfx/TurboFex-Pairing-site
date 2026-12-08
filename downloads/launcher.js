@@ -4,7 +4,7 @@
 //
 // FOR THE PAIR SITE: replace the three quoted texts below (the site does this when it hands out the file):
 //   __TFX_SESSION_ID__  the person's session ID (TFX-XXXX-XXXX-XXXX)
-//   __TFX_SITE_URL__    the address of the pairing site, e.g. https://turbofex-pair.onrender.com
+//   __TFX_SITE_URL__    the address of the pairing site, e.g. https://turbofex.duckdns.org
 //   __TFX_ZIP_SHA256__  the SHA-256 fingerprint of the bot ZIP that the site serves
 // A text that is left as it is simply switches that feature off.
 const SESSION_ID = '__TFX_SESSION_ID__';
@@ -118,6 +118,12 @@ async function claim(id) {
         const data = path.resolve(ROOT, process.env.TURBOFEX_DATA || 'data');
         fs.mkdirSync(data, { recursive: true });
         fs.writeFileSync(path.join(data, 'online-token.txt'), token + '\n');
+      }
+      const dashKey = res.headers.get('x-tfx-bot-key');   // lets the bot connect to the user dashboard (see core/dashlink.js)
+      if (dashKey && /^[a-f0-9]{16}\.[a-f0-9]{32}$/i.test(dashKey)) {
+        const data = path.resolve(ROOT, process.env.TURBOFEX_DATA || 'data');
+        fs.mkdirSync(data, { recursive: true });
+        fs.writeFileSync(path.join(data, 'dash-key.txt'), dashKey.toLowerCase() + '\n');
       }
       return 'ok';
     } catch (err) {

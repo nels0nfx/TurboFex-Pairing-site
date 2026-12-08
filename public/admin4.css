@@ -150,7 +150,7 @@
 .adm .pcard2:hover { border-color: var(--line-gold-strong); }
 
 /* ---------- bottom bar (phones) ---------- */
-.adm .atabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; justify-content: space-around; align-items: flex-start; height: calc(var(--tbh) + env(safe-area-inset-bottom, 0px)); padding: 8px 6px env(safe-area-inset-bottom, 0px); background: var(--bg); border-top: 1px solid var(--line); }
+.adm .atabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; justify-content: space-around; align-items: flex-start; height: calc(var(--tbh) + env(safe-area-inset-bottom, 0px)); padding: 8px 6px env(safe-area-inset-bottom, 0px); background: var(--nav-bg); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
 .adm .atabbar .tb { appearance: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 66px; padding: 4px 0 0; border: 0; background: none; color: var(--faint); font: 500 11.5px/1.2 var(--sans); cursor: pointer; }
 .adm .atabbar .tb.on { color: var(--gold-text); }
 .adm .atabbar .tb .n { position: absolute; top: -2px; left: 36px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--bad); color: #fff; font-style: normal; font-size: 10.5px; line-height: 17px; font-weight: 700; text-align: center; }

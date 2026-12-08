@@ -17,24 +17,12 @@
     var cs = d.querySelector('meta[name="color-scheme"]'); if (cs) cs.setAttribute('content', t);   // edited in place: replacing it makes the browser repaint its canvas in the other mode for a frame
     var m = d.querySelector('meta[name="theme-color"]'); if (!m) return;
     var x = d.createElement('meta'); x.name = 'theme-color'; x.content = t === 'light' ? LIGHT : DARK; m.parentNode.replaceChild(x, m);   // replaced so phones repaint their top bar
-    root.style.colorScheme = t;   // the page's own colour-scheme too, so the browser draws its bars, scrollbars and form controls in the same mode
-  }
-  // Some phone browsers (iPhone Safari) only look at the colours along the top and bottom edge again when the page is drawn again, not when a tag changes.
-  // A one-pixel scroll and straight back makes them look, and the page ends up exactly where it was.
-  function nudge() {
-    try {
-      W.requestAnimationFrame(function () {
-        var y = W.pageYOffset || 0;
-        W.scrollTo({ top: y + 1, left: 0, behavior: 'instant' });
-        W.requestAnimationFrame(function () { W.scrollTo({ top: y, left: 0, behavior: 'instant' }); });
-      });
-    } catch (e) { /* no animation frames: nothing to do */ }
   }
   function apply(t, fade) {
     if (t === current() && !fade) return;
     // no element may fade its own colours during the switch (a component with its own colour transition would stay light for a moment):
     // transitions are switched off, the new colours are applied and drawn, and only then do transitions come back
-    root.classList.add('tf-sw'); root.setAttribute('data-theme', t); chrome(t); nudge(); void root.offsetWidth;
+    root.classList.add('tf-sw'); root.setAttribute('data-theme', t); chrome(t); void root.offsetWidth;
     clearTimeout(swT); swT = setTimeout(function () { root.classList.remove('tf-sw'); }, 120);
     try { W.dispatchEvent(new Event('tfx-theme')); } catch (e) { /* older browser */ }
   }

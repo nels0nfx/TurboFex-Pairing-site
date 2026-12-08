@@ -3,42 +3,92 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-11-29 (pair site v3.39.0)
+Last updated: 2026-12-07 (pair site v4.0.0; section 0 completed after checking all of his messages)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
-## v3.49.4 - solid bars on every page
-- The dashboard worked after v3.49.3 but other pages still showed light bars on the iPhone: their top and bottom bars were see-through with `backdrop-filter` (`.top` in tf2.css, `.tabbar` in tf2-dev.css, `.adm .ah` and `.adm .atabbar` in admin3/4.css, `.tfx-head.stuck` in tfx.css). They are solid `var(--bg)` now. Keep every sticky or fixed top and bottom bar SOLID: iPhone tints its own bars from those edges. `admin5.css` and `tfx.css` also set `html { background }` (admin5 sets `color-scheme` per theme too). The floating pill tab bar in tfx.css (classic pages) is inside the page, so it was left alone.
+## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
+Everything below was said or chosen by the owner. Do not undo it. If a later message from the owner disagrees, the later message wins: then change this section (add the date) instead of leaving two answers.
 
-## v3.49.3 - browser bars follow the theme switch
-- Symptom (iPhone): after switching to dark the page was dark but the status bar area and the bottom browser bar stayed light, on every page. `tf2-theme.js` `chrome()` now also sets `root.style.colorScheme` and `apply()` calls `nudge()` (a one-pixel scroll and straight back, `behavior: instant`) because iOS only re-reads the edge colours when the page is drawn again. `dashboard.css` sets `color-scheme` per `data-theme`, `html { background }`, and its top and bottom bars are solid (not see-through). Checked in Chromium only (theme, tags, colour scheme, background and scroll position all change together); NOT verified on a real iPhone. If it still sticks there, ask for the iOS version and whether it is Safari, Chrome or an installed web app.
+### 0.1 How to work with the owner
+- Works from a phone (Termux). Plain, short, non-technical words. No lectures, no praise, no robotic language. Say it normally and directly.
+- Do exactly what was asked, nothing extra. Site task = touch only the site. Bot task = touch only the bot. Never mix unless asked.
+- Small fixes and bug fixes: just do them. New features, design changes and big structure changes: SHOW A PLAN OR A PHONE MOCKUP FIRST and wait for "approved". Several mockups were rejected before one was approved, so make the mockup good and for the phone (he said: do not show the PC version first, focus on mobile).
+- Work phase by phase. After each version STOP and let him review the real result. Do not start the next phase early. Never say "done" until it is built and tested.
+- NEVER deploy, push, switch the live site or delete anything without his approval. Do not delete a file before looking inside it.
+- Be honest about what was and was not tested (real iPhone Safari, Render, real WhatsApp linking, real bots cannot be tested in a sandbox). Never write "tested" for something only checked in a desktop browser.
+- When he writes "When done send with instructions" he means: deliver the ZIP AND the push block AND say which old ZIPs to delete.
+- The version number he states is the version to use (example: the new dashboard had to be 4.0.0).
+- He sends screenshots from his phone when something looks wrong. Look at them, find the real cause (not a patch on one card) and say plainly what the cause was.
+- If something is unclear and expensive to redo, ask ONE short question. Otherwise decide and say what you decided.
+- Save every new preference he gives (this file + memory) without being asked. He asked for this on 2026-12-06.
+- NEVER copy the old website when redesigning a page: change the whole visual design and keep the UX simple with short words (said again on 2026-11-19, 11-21 and 12-04). A page must look like what it IS: the Pair page looks like pairing, Plugins like a store, the user dashboard like a USER dashboard (not a developer page).
+- For a site-wide pass, FIRST inspect every route and report which pages are new, which are old and which need restructuring, and only then change files (2026-11-19). Show a page-by-page plan when he asks for one and wait for approval.
+- Project rules (also in the Claude project instructions): read the bot's `OWNER_PREFERENCES.private.md`, `AGENTS.md`, `PROJECT_GUIDE.md` and this file before changing anything. Bot task = only the bot project, site task = only the site project. The bot's private preference file is the authority for the bot and plugin decisions (summary in 0.5).
+- When a new rule replaces an old one, keep the old line and mark it SUPERSEDED with the date (see 0.6).
 
-## v3.49.2 - no blinking, steady tab rows, new sign-in page
-- CAUSE of the blinking: the dashboard polls every 4 seconds and `show()` rebuilt the whole page each time (and my entry animation replayed), which also reset scroll positions of the group chip row. FIX: `show()` builds the new page off-screen and, when it has the same shape (`sameShape`, which ignores SVG insides because `tf2-icons.js` adds parts to icons), only copies changed text (`copyText`); otherwise it replaces and keeps the chip row's `scrollLeft`. Do not bring back a per-render entry animation or `scroll-snap-type: mandatory`.
-- `touch-action: manipulation` on `html` in `tf2.css` and `dashboard.css` stops double-tap zoom (pinch zoom stays for accessibility). The store carousel `.pcar` snaps with `proximity` now.
-- Sign-in page (`viewSignedOut`): hero, three numbered steps, "or", number and code card with a large code field. Logic untouched.
-- A bot that still said "not open yet" was calling the old Render address (Render answers 503 when asleep). Bot v2.3.0 (`core/siteurl.js`) replaces any old `turbofex*.onrender.com` address by the new site.
+### 0.2 How to deliver (every time)
+- ZIP layout: `changelog.txt` at the top plus the folder `pairsite/` (no other folder). The file name carries the new version, always higher than the last: `turbofex-pairsite-vX_Y_Z.zip`. Bump `package.json` AND `web/package.json`.
+- `changelog.txt` in the ZIP holds ONLY the new entries under the heading `CHANGED IN THE NEXT VERSION`, as `- NEW (...)`, `- FIXED (...)`, `- CHANGED (...)`. The owner's repo has the long history, so the push block ADDS the new entries to the top of his file (never overwrite it).
+- This file (`TURBOFEX_AI_NOTES.md`) travels inside the ZIP every time. When he gives a new preference, add it here, bump "Last updated", and send the updated file back.
+- Give ONE copy-ready push block. Current template (his folder is `~/TurboFex-Pairing-site`, his repo top level IS the site, Termux has no /tmp):
+```
+cd ~/TurboFex-Pairing-site && rm -rf ~/tfx-tmp && mkdir ~/tfx-tmp && unzip -o ~/storage/downloads/turbofex-pairsite-vX_Y_Z.zip -d ~/tfx-tmp && cp -r ~/tfx-tmp/pairsite/. . && { cat ~/tfx-tmp/changelog.txt; [ -f changelog.txt ] && sed '1{/^CHANGED IN THE NEXT VERSION/d}' changelog.txt; } > ~/tfx-tmp/cl.out && cp ~/tfx-tmp/cl.out changelog.txt && rm -rf ~/tfx-tmp pairsite && npm test && git add -A && git commit -m "pairing site vX.Y.Z: short message" && git push
+```
+- If a previous push stopped at `npm test`, his changelog.txt already has the new entries (the merge runs before the tests). Start the next block with `{ git checkout -- changelog.txt 2>/dev/null; true; } &&` so the entries are not added twice (done on 2026-12-07 for v4.0.1).
+- Tell him: delete the older ZIPs from Downloads, but keep the previous version for rollback. After Render redeploys, tell him exactly which pages to open on his phone and what to look at.
+- In the test report: say which test files passed and how many, what could not run in the sandbox (the QR test in `test/site.test.js` times out on slow machines, `test/deploy.test.js` installs the real bot over the internet) and what was not tested at all.
+- Old build ZIPs and screenshots in the working folder may be removed, but keep the latest build, backups, source archives and anything needed for rollback.
 
-## v3.49.1 - icon motion
-- `TFUi.ico` sets `data-i=<name>`; `dashboard.css` gives each icon `tf2-icons.js` does not know (no `data-ic`) its own keyframes (dsBot, dsSway, dsWrench, dsBeat ...), only inside `prefers-reduced-motion: no-preference`. Chevrons stay still. Add a new icon name there when you add a new icon.
+### 0.3 The website: decisions that are final
+- Stack: the existing HTML, CSS, vanilla JavaScript and Node.js. NO React or other framework (decided 2026-11-19; `web/` React app is frozen but kept). NO GitHub Actions or any workflow (his GitHub cannot run them). Explain any architecture change first.
+- The new design IS LIVE since v3.18.0 at the real addresses (`/`, `/install`, `/pair`, `/plugins`, `/plugin-guide` and `/docs`, `/playground`, `/developers`, `/support`, `/about`, `/terms`, `/privacy`, `/rules`, `/dashboard`, `/admin`). The old pages stay in `public/` but are NOT served (404). `OLD_SITE=on` on the host brings them back (rollback). Old `/new/...` links forward to the real address.
+- Removed on purpose (new site): Bot, Community and Status pages. Do not bring them back unless he asks.
+- Footer: ONLY on the landing page. Never on other pages, the dashboard or the admin.
+- NO full-screen loading screen (he does not like it; removed in v3.28.0). Allowed: the thin violet line when a link to another page is tapped, soft placeholders, button busy labels ("Saving...") and "Try again" messages. Never fake progress. Never cover the whole site for a small action.
+- Colour mode: ONE module (`public/tf2-theme.js`) decides light/dark for every page including admin. It follows the phone when nothing is saved, switches instantly (no reload, no loading screen, scroll kept) and must never flash light parts. No colour fade on the switch (it caused flashes). Every component must use the colour tokens in `tf2.css`, never fixed light or dark hex values. Dark AND light must both be complete everywhere (cards, headings, forms, tables, menus).
+- Colours: near-black base, violet brand (`--brand` #6c5ce7, also the "Fex" in the name and the F of the logo), five category colours (violet, sky, cyan, pink, fuchsia), green/amber/red only for status. NO gold (the old site was gold; that is gone). Keep each feature's own accent colour; do not recolour everything violet.
+- Logo: the real TurboFex "TF" chrome logo (light and dark pictures, violet F). Keep it SMALL in the header, animated with a soft shine, matching light and dark.
+- Home: no "Explore" heading; the 3D cube turns like a floating object (X, Y and Z together, seamless loop); "In your chat" 3D WhatsApp visual between Explore and Open source; Connection Hub and Plugin Engine animations; "Extend it" is a 2 x 2 card grid; Install and Pair stay full-width rows; Hosting stays a planned card. Do not redesign these without asking.
+- Icons: every feature icon has its own meaningful animation from ONE shared system (`tf2-icons.js/css`): same drawing = same motion everywhere, only the drawing moves (never the tile or card), idle moves are slow and only while on screen. All motion respects reduced-motion.
+- 3D scenes use the shared kit (`tf2-scenes.css/js`). Scenes pause off screen. No scene near the QR or the pairing form.
+- Admin and the user dashboard: same design system as the rest of the site, VISUAL changes only (never change permissions, actions, API calls or backend). Phone: bottom bar. Computer: side menu. Dashboard sections: Home (the first one, NOT "Bots"), Groups, Tools, Plugins, Account, with a bot chip at the top.
+- Words: short, simple, honest. No invented features, numbers, customers, ratings or integrations. WhatsApp warning must say TurboFex uses an unofficial WhatsApp Web connection, not the official WhatsApp Business Platform. Status shows only real server data (never "All systems online" unless the server says so).
+- Quality bar: test at 360 px and 390 px (no sideways scroll, no clipping, no overlap), light and dark, reduced motion on. Prefer fixing the ROOT CAUSE over adding one-off CSS on a single card.
+- Look reference: resend.com (near-black, glassy, subtle silver gradients, premium type, 3D and tasteful animation). He wants it to follow the reference closely or be BETTER, not just borrow a dark background. The white CYPHER-X screenshots are only for how pages are ORGANISED (home = intro hub, deploy/install easy to find, pairing on its own page).
+- Clean, simple, premium: no unnecessary effects, crowded sections, heavy animation or long text. Show information step by step. Simple does not mean empty or limited: the whole platform (bot, commands, deploy, management, pairing, plugins, planned hosting panel) must be visible without one or two features dominating. Do not pad pages with filler and do not repeat content between pages. Reword or remove old wording where needed.
+- Every page has ONE clear purpose. Same content width, margins, type scale, radii, spacing, buttons and navigation everywhere, but do NOT force every component into an identical card.
+- Mobile-first is mandatory: design the phone layout carefully, never just shrink the desktop. Desktop and phone must feel like the same product.
+- Colour hierarchy: primary (violet), secondary, quiet and danger buttons clearly different; cards separated from the background with subtle depth; borders define without distracting; status colours only for status; each feature category keeps the SAME colour everywhere (lists, search, plugin pages, forms, dropdowns, modals, notifications, dynamic content). Feature icons have their own accent colour (he found the landing icons too same-coloured on 2026-11-21); small helper icons stay neutral. Use proper icons.
+- Honesty on the page: only genuine integrations, no company logos, no invented stats. Label any demo that is only a preview as a preview.
+- Command counts and examples must match the real bot code: `tools/refresh-commands.js <bot folder>` extracts names and categories from the actual bot source and validates before replacing `public/commands.json`. Show the command categories in an easy-to-scan form, not as 13 big cards.
+- Plugins store: a real store layout (search, filters, swipe Featured row, clean list, own page per plugin with a Copy install button), not just new colours. Developer Centre: keep every function, better navigation and hierarchy; its Home must NOT show "Your plugins" (2026-11-19); verified developers get a blue tick mark instead of the long label "Verified developer" (2026-11-21).
+- Admin: no "Live / Updated" tag (2026-11-22); no footer; the sign-in page is part of the new design; visual changes only.
+- Keep spacing compact on phones (no big empty gaps), keep the header logo small, and keep long text from ever overflowing a card.
+- Pair page: a real pairing screen (one focused panel, the phone-to-TurboFex drawing, code or QR tiles, few words). Never put the QR or code behind a loader.
+- Lesson learned the hard way (v3.22.1, v3.23.0): never reuse short class names between style kits (`.chips`, `.st`, `.gp`, `.tiles`, ...). Give every new kit its own prefix. A test guards some of this.
 
-## v3.49.0 - Dashboard redesign (visual only)
-- Reference: the owner's phone mockup (`turbofex-dashboard-phone-mockup.html`). The dashboard now has its OWN shell in `public/new-dashboard.html` (no `head2`/`foot2`, so no footer): a bottom bar on the phone (`#ds-bar`) and a side menu from 900px up (`#ds-menu`), both built by `dashboard.js` (`NAV`, `buildNav`, `goNav`) from the same open functions the cards already use. The bar items are Bots, Groups, Tools, Plugins, Account; Groups/Tools/Plugins work on the open bot or the only bot, otherwise they go to the list with a plain message. Leaving a group page with unsaved changes asks first (`TFGroups ... dirty()`).
-- `public/dashboard.css` was rewritten: its own tokens (near-black base, violet brand, feature colours vio/cyan/amber/pink/sky/ok/bad/fuc, no gold), light and dark through `html[data-theme]` set by `tf2-theme.js` (the theme button calls `TFTheme.toggle()`: instant, no reload). It no longer loads `tf2.css`. Feature colours (`.c-vio` etc.) must stay LAST in the file or the defaults override them.
-- `public/dashboard-ui.js` (new, loaded first): `TFUi.ico/tile/pill/head/loading/problem/mods`. Icons are DOM-built SVG from the mockup's drawings, so `tf2-icons.js` animates the ones it knows (about 6 of 14 on a page); the rest stay still. Loading, "Could not reach the site" with Try again, and offline states use `TFUi.loading/problem` or the banner `msg()` (it adds Try again only for a lost connection).
-- NOTHING about the bot control, routes, sign-in, saving or permissions changed. Tests changed only in text (Bot settings is now a tile) and one new look test.
-- Rules kept: no inline script or style anywhere (`dashboard.js` and `dashboard-ui.js` must not contain the word "style", innerHTML or localStorage; a test checks it), text-only DOM.
-- LESSON: `downloads/launcher.json` pins the SHA-256 of `downloads/launcher.js`. NEVER edit `launcher.js` by hand (even a comment): the site then refuses it and the deploy tests hang. It only changes together with its `launcher.json`, through `tools/fetch-latest-release.js`. (A comment-only edit in v3.48.1 was reverted in v3.49.0.)
-- Checked with Playwright at 360, 390 and 1280 px in dark and light: no sideways scroll, no footer, no page errors, theme switch about 55 ms. NOT checked: real phones, real bots (a stub bot was used).
+### 0.4 Things that are open or unanswered (2026-12-06)
+- Data-saving and analytics audit (his brief of 2026-11-25): which admin and dashboard data survives a Render restart, event counting that is accurate and not duplicated, history longer than 7 days. Only partly done (v3.29.0 safer Supabase saving). He said: do it AFTER the dashboard is finished. Start it only when he says so.
+- He mentioned "numbers that are not verified" being added: not yet explained. Ask where he sees it (Pair page, admin block-number box or the numbers list).
+- Real-device checks only he can do: iPhone Safari (theme switch, top bar colour, cube, scenes), Render deploy, real WhatsApp pairing and QR, a real bot on the dashboard.
 
-## Hosting moved from Render to the owner's VPS (December 2026, version string stays 3.48.0)
-- The site now runs on the owner's Ubuntu VPS (Oracle-style cloud, SSH through the Termius app, user `ubuntu`, host name `turbofex`) at **https://turbofex.duckdns.org**. Render is only kept until the bots show online on the new address, then switched off. The bot's built-in site address (bot v2.2.10) and `downloads/launcher.js` use the new address; the bot still lets `PAIR_SITE_URL` / `TFX_SITE_URL` override it.
-- How it runs: `node server.js` in `~/pairsite` as the systemd service `turbofex-site`, settings in `/etc/turbofex-site.env` (root-only; read it with `sudo`). Needed there: `SITE_SECRET` (MUST stay identical forever; never ask the owner to paste it, compare fingerprints with `sha256sum` instead), `TRUST_PROXY=1`, `SITE_URL` and `PUBLIC_URL` = the address above, the Supabase pair, and the other secrets copied from Render. `data/` (admin, dash, devcentre, sessions) lives beside the code and is NOT in git; data also restores from Supabase at start.
-- HTTPS: Caddy (installed from the official Caddy apt repo; plain `apt install caddy` does not work on this Ubuntu) with `/etc/caddy/Caddyfile` = `turbofex.duckdns.org { reverse_proxy 127.0.0.1:3000 }`. The domain is free DuckDNS and must point at the VPS public IP.
-- Firewall lesson: on this kind of VPS ports 80 and 443 need THREE things: `ufw allow`, an iptables ACCEPT rule saved with `netfilter-persistent save` (the image ships a REJECT rule that shows as "No route to host"), and an ingress rule in the cloud provider's own network panel.
-- AUTO-DEPLOY (like Render): systemd timer `turbofex-deploy.timer` runs `/usr/local/bin/turbofex-deploy.sh` every 20 seconds. It fetches GitHub, fast-forwards `~/pairsite` when there is a new push (git runs as `ubuntu`, never root), runs `npm install` only if package.json changed, restarts `turbofex-site`, checks `http://127.0.0.1:3000/health`, and rolls back to the previous commit if unhealthy. Look at it with `sudo journalctl -u turbofex-deploy -n 20 --no-pager`. The repo root equals this `pairsite/` folder.
-- Owner's push command for the site (Termux): `cd ~/TurboFex-Pairing-site && rm -rf ~/tfx && mkdir -p ~/tfx && unzip -o ~/storage/downloads/<zip> -d ~/tfx && cp -r ~/tfx/pairsite/. . && rm -rf ~/tfx && git add -A && git commit -m "..." && git push`. The VPS then updates itself within about 20 seconds. Bots update on their own from the GitHub release, not from the VPS.
-- `render.yaml` is kept only as history; do not rely on it.
-- Still open: email sign-in (postponed by the owner until after this move), live results for bot v2.2.2 to v2.2.10 on real WhatsApp (group-admin matching of phone number vs hidden LID must be tried live), privacy page wording (needs the owner's approval before any change).
+### 0.5 Bot and plugin decisions he made in this chat (the bot's own private file is the authority; this is a summary so a site AI knows them)
+- Plugin menu (2026-11-16): NO separate PLUGINS category. Plugin commands live inside the normal categories; a plugin manifest may carry an optional `category`; every plugin command shows a consistent 〔P〕 marker (native commands unmarked; this replaced the earlier ◇ idea); the marker and the menu refresh automatically when a plugin is installed, updated, disabled or removed; `.plugin` is only for managing plugins.
+- Plugin review: he is not a coder, so review must be guided and safe (5-step checklist, automatic test run, overlap warning). When he removes a plugin from the store it must disappear from every bot that has it immediately.
+- Preinstalled plugins (bot v1.7.0): admin-controlled "mark for automatic install" for approved plugins; new bots get them and existing bots get them on their next update; each plugin has a setting "install and activate" or "install only and let the user enable it"; owners cannot remove preinstalled plugins; his words: "plugin should be automatically On so remove plugin on and off but retain it for added plugin except pre installed ones". A globally disabled plugin is removed from every bot, left out of future deployments and updates, and can still be installed manually if it is in the store.
+- Bot intelligence (bot v1.7.1): he wants a genuinely context-aware, well-coordinated bot, NOT more AI replies or more commands. When the bot asks a question the owner answers by typing yes or no WITHOUT a prefix.
+- Clean-up: test commands and example plugins were removed from the bot and from the bots people already use.
+- Plugin system audit (2026-11-17): he asked for a full audit and a better Plugin Guide (present findings first, never invent APIs). He later said to leave it for now.
+
+### 0.6 SUPERSEDED rules (do not apply these any more; kept so history is clear)
+- SUPERSEDED 2026-11-18: keep a gold identity (he said NO gold; near-black plus silver, violet accent). The old pages that are gold stay hidden behind `OLD_SITE=on`.
+- SUPERSEDED 2026-11-19: React, TypeScript, Vite, Tailwind modernisation (2026-11-17) is replaced by plain HTML, CSS, vanilla JS and Node.
+- SUPERSEDED 2026-11-21: "footer on every redesigned page" (2026-11-18/19) is replaced by footer ONLY on the landing page.
+- SUPERSEDED 2026-11-20: "Admin should not have the same system" (2026-11-19) is replaced by the same look as the new site.
+- SUPERSEDED 2026-11-21: Bot, Community and Status pages are removed from the new site.
+- SUPERSEDED 2026-11-23: any full-screen loading screen (start-up logo screen, page-load screen) is removed; only local loaders remain.
+- SUPERSEDED 2026-11-23: the 0.18 s colour fade on theme switch (it made parts flash light); the switch is instant.
+- SUPERSEDED 2026-12-04: the first dashboard menu item "Bots" is called "Home".
 
 ## v3.48.0 - User dashboard, phase 5c (group admins)
 - Grants live on the bot record: `rec.admins` = [{id (from the bot), nh (hash of the number), l (masked), label, at}] (max 10). Added only after the bot confirms `admins.add` (the number is in the command args only until signed, `WIPE` in dashctl.js; the hash and mask are kept in `c.meta`). Removing is done on the site at once and the bot is told best-effort. `MIN_ADMINS` 2002009.
@@ -151,6 +201,7 @@ Where this file lives: inside the pairing site project (the repo root of `nels0n
 - Only the page keeps the *attempt number* in the browser tab (so a refresh continues); the session ID itself is fetched again from the server while it is still valid.
 
 ## 4. Commands the owner uses (give these every time, adjusted to the new zip name)
+> The CURRENT push block (with the changelog merge) is in section 0.2. The block below is the old form, kept for reference.
 **Push the pair site from Termux** (one block; Termux has no /tmp, so use the home folder):
 ```
 cd ~/TurboFex-Pairing-site && rm -rf ~/tfx && mkdir -p ~/tfx && unzip -o ~/storage/downloads/turbofex-pairsite-vX.Y.Z.zip -d ~/tfx && cp -r ~/tfx/pairsite/. . && rm -rf ~/tfx && git add -A && git commit -m "vX.Y.Z short message" && git push
@@ -162,7 +213,8 @@ cd ~/TurboFex-Pairing-site && rm -rf ~/tfx && mkdir -p ~/tfx && unzip -o ~/stora
 - Optional safety tag after a good push: `git tag vX.Y.Z && git push --tags`.
 - **Bot updates:** the owner gets a small zip with only the changed files (same folder paths) and unzips it into the bot folder, then restarts and pushes the way they usually do. (Their exact bot push commands have not been written down yet. Ask once, then record them here.)
 
-## 5. Design preferences (pair site)
+## 5. Design preferences (pair site) - OLD GOLD DESIGN, SUPERSEDED
+> This section describes the old black-and-gold site (the old pages kept hidden behind `OLD_SITE=on`). The CURRENT design rules are in section 0.3. Do not apply this section to new work.
 - Black and champagne-gold luxury look, matching the owner's reference image: hero picture = the owner's supplied illustration (3D phone with chat, friendly golden assistant robot with a shield, chat bubbles, gold light trails, soft city skyline), one version per theme: ivory/gold for light and a charcoal/gold version for dark (made from the same picture), as `public/hero-{light,dark}-{800,1200}.webp`. The TF logo tile in the hero was REMOVED on the owner's request. The two pictures cross-fade on theme change; only the active theme's picture loads first, gold "WhatsApp" heading, "Choose connection method" panel as the main focus, FAQ heading above the two cards "How to connect" and "Security tips" (side by side on phones, both fully visible), status bar (server online + session ID lifetime only, no version), footer with community links. Footer "Help" opens the Telegram community. The sentence "Your session data is protected and deleted after collection" was removed on the owner's request: do not add it back.
 - **Dark AND light mode must both be complete** (ivory/warm white + dark text + soft gold in light). Nothing may stay dark in light mode. The choice is remembered (`tfx-theme`).
 - **Floating "Dynamic Island" bar** at the top (real feature: status drawer, menu, theme button, living gold animation). Must respect iPhone safe areas and never be covered by page content (it sits above the fade `.scrim`).
@@ -205,11 +257,7 @@ v1.x crash fix, pairing site, redesign, dark mode, floating island, sounds -> v2
 - Visit/success counters were declined (the free disk is wiped), so do not add them.
 
 ## 10. New preferences go below (newest last)
-- The owner works from a phone (Termux for pushing, Termius for the VPS). Give commands one at a time, short, ready to paste; two commands pasted together run as one line and fail.
-- Never ask for secrets (SITE_SECRET, tokens, keys) in chat; check them with fingerprints instead.
-- Decisions the owner made for the dashboard: group admins sign in by number and a code sent by the inviting bot; kick and lock modes may be changed by admins only where the owner allows it per group; email sign-in is postponed until after the VPS move.
-- Design for every dashboard page (the owner's standing wish): near-black base and the violet brand, feature colours and never gold, dark and light through the shared switch (instant, no loading screen), animated icons, short simple words, mobile-first at 360 and 390 px with no sideways scroll, a bottom bar on the phone and a side menu on the desktop like the admin, honest loading/error/Try again states, no footer, visual changes only (control, routes, sign-in, saving and permissions stay as they are).
-- Every delivery: ZIPs for the bot and the site, push commands, an honest list of what could not be tested (real WhatsApp, real host, real phones).
+- (none yet)
 
 
 ## 9. Phone numbers (v2.12.0) - how it works and what it can NOT do
@@ -781,3 +829,20 @@ He asked: add all possible plugin abilities to bot and site. Bot added ctx.quote
 
 ## v3.38.1
 - Removed the two GitHub workflow files; nothing else changed.
+
+## v4.0.0 - the dashboard in the new design (visual rebuild, nothing in how it works changed)
+- The user dashboard (`/dashboard`) now uses the five-section layout the owner approved from a phone mockup: **Home, Groups, Tools, Plugins, Account**. Bottom bar on phones, a side menu from 960 px (same buttons, `.dh-nav`). No footer on this page. Dark and light come from the shared site tokens, so there is nothing to keep in sync.
+- How it is built: `public/dashboard.js` keeps ALL the old logic (sign-in, API calls, the four helper scripts `dashboard-groups/tools/plugins/admins.js`). Only the frame changed: `show()` now draws a persistent shell (`buildApp/paintShell`: nav, the bot chip, content), `goSec(section)` moves between sections, `render()` is the new dispatcher. New views: `toolshub` (Tools menu with 6 tiles) and `gate` (bot offline / no bot yet). The bot you are working on is `cur` (changed with the chip at the top, or by opening a bot on Home).
+- The old link cards on a bot's page (Groups, Plugins, Owner tools, Bot settings) became tiles that go to the same pages. "Group admins" now lives in the Tools menu. Account got an Appearance switch (Dark / Light / System, uses `TFTheme`).
+- The four helper scripts only got two small options from the shell: `noBack` (Groups and Plugins are sections, so no "back" row at their top) and `backText` (Tools pages say "← Tools"). Everything else in them is unchanged.
+- `public/dashboard.css` was rewritten (all `dh-*` classes the scripts use are still styled). Never reuse these short class names in other kits.
+- Preview/testing: with the real server and a fake bot (`prev/harness.js` in the working folder, not shipped). Note: a bot may poll at most 40 times a minute; a fake bot that polls faster gets 429s and the pages sit on "Waiting for the bot".
+- Not tested: real iPhone Safari, Render, a real bot. NOTE: an earlier version of this line wrongly said the six `deploy.test.js` failures only happen in a sandbox without network. They happened on the owner's phone too: the cause was `downloads/launcher.js` not matching `downloads/launcher.json` (see v4.0.1 below).
+
+## v4.0.1 - launcher fix (the v4.0.0 push stopped at `npm test`)
+- Symptom (owner, 2026-12-07): `npm test` showed 6 failing tests in `test/deploy.test.js` ("404 !== 200" for `/download/index.js`, "The launcher file is not in the expected format"), so his push block stopped before `git add/commit/push`. v4.0.0 was therefore NEVER pushed.
+- Cause: `downloads/launcher.js` (11620 bytes, only the ID and site placeholders) did not match `downloads/launcher.json` (11626 bytes), and the site expects THREE quoted placeholders (ID, site URL, ZIP SHA-256). The server answers 404 when the size differs or the placeholder is missing.
+- Fix: `node tools/prepare-hosting-zip.js --launcher <bot folder>/tools/deploy-index.js` (the newest launcher lives in the bot repo as `tools/deploy-index.js`). It rewrote `downloads/launcher.js` and `launcher.json` (12041 bytes). All 40 deploy tests pass.
+- Rule for the next AI: whenever the bot is updated, check `downloads/launcher.js` against the bot's `tools/deploy-index.js` and rebuild with the tool above; never edit `launcher.js` by hand. If the six deploy tests fail with 404, this is the first thing to check.
+- Why the version is 4.0.1: 4.0.0 (the dashboard) was built first but never reached git, and every ZIP must have a higher number in its file name than the last one he downloaded, so the old failing ZIP is not pushed by mistake.
+

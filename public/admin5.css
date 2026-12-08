@@ -75,7 +75,3 @@
   .adm .td.st .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* v3.25.0: two class names were shared between the admin and the 3D scene kit (st = status cell, gp = ring number). That pushed the status tags out of the cards and shifted the sign-in scene. The admin ring number is now gpv and the scene stage is only .sc > .st. */
-
-/* v3.49.4: the phone tints its top and bottom bars from the page edges: the canvas follows the mode, and the browser is told the mode */
-html { background: var(--bg); }
-:root[data-theme="dark"] { color-scheme: dark; } :root[data-theme="light"] { color-scheme: light; }
