@@ -44,3 +44,6 @@
 #dp-log { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg); color: var(--t); font: 12px/1.6 var(--mono); resize: vertical; }
 #dp-log:focus { outline: 0; border-color: rgb(var(--acc)); box-shadow: 0 0 0 3px rgb(var(--acc) / .2); }
 #dp-log-out .hint { margin-top: 8px; }
+
+.dp-msg { --c: var(--acc); margin: 14px 0 0; padding: 11px 13px; border-radius: 12px; border: 1px solid rgb(var(--c) / .45); background: rgb(var(--c) / .1); color: var(--t); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.dp-msg.ok { --c: var(--ok); } .dp-msg.bad { --c: var(--bad); }

@@ -21,6 +21,10 @@
     return n;
   }
   function icon(id) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); var u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#' + id); s.appendChild(u); return s; }
+  // result messages (checking, errors, downloaded): a clear coloured box with space around it
+  var curMsg = null;
+  function dpMsg(text, bad) { return (curMsg = el('p', { class: 'dp-msg ' + (bad ? 'bad' : /^(Downloaded|Copied)/.test(text) ? 'ok' : 'info'), role: bad ? 'alert' : 'status', text: text })); }
+  var lastMsg = '';
   function toast(m) { var t = document.getElementById('dp-toast'); if (!t) return; t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 2200); }
   function origin() { return location.origin || (location.protocol + '//' + location.host); }
   function mmss(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
@@ -137,7 +141,7 @@
     var ol = el('ol', { class: 'panel steps mt' });
     steps.forEach(function (s, i) {
       var tx = el('div', { class: 'tx' }, [el('b', { text: s.title }), s.text ? el('p', { text: s.text }) : null]);
-      if (s.action === 'launcher-id' || s.action === 'docker-zip') { var b = el('button', { type: 'button', class: 'btn p' }, [icon('i-arrow'), document.createTextNode(s.action === 'docker-zip' ? 'Download turbofex-docker.zip' : 'Download index.js')]); b.addEventListener('click', function () { makeFile(s.action); }); tx.appendChild(el('div', { class: 'btns' }, [b])); if (fileMsg) tx.appendChild(el('p', { class: fileBad ? 'err' : 'hint', text: fileMsg })); }
+      if (s.action === 'launcher-id' || s.action === 'docker-zip') { var b = el('button', { type: 'button', class: 'btn p' }, [icon('i-arrow'), document.createTextNode(s.action === 'docker-zip' ? 'Download turbofex-docker.zip' : 'Download index.js')]); b.addEventListener('click', function () { makeFile(s.action); }); tx.appendChild(el('div', { class: 'btns' }, [b])); if (fileMsg) tx.appendChild(dpMsg(fileMsg, fileBad)); }
       if (s.action === 'launcher-noid') { var a = el('a', { class: 'btn p', href: D.LAUNCHER_PATH, download: '' }, [icon('i-arrow'), document.createTextNode('Download index.js')]); a.addEventListener('click', function () { report('launcher-first'); }); tx.appendChild(el('div', { class: 'btns' }, [a])); }
       if (s.action === 'bot-zip') tx.appendChild(el('div', { class: 'btns' }, [el('a', { class: 'btn p', href: D.ZIP_PATH, download: '' }, [icon('i-arrow'), document.createTextNode('Download the bot files')])]));
       if (s.action === 'github') tx.appendChild(el('div', { class: 'btns' }, [el('a', { class: 'btn p', href: D.GITHUB_NEW, target: '_blank', rel: 'noopener noreferrer' }, [icon('i-arrow'), document.createTextNode('Open GitHub')])]));
@@ -155,14 +159,14 @@
     var go = el('button', { type: 'button', class: 'btn p' }, [busy ? 'Checking…' : 'Verify']); go.disabled = busy; go.addEventListener('click', usePasted);
     var kids = [el('label', { for: 'dp-id', text: 'Session ID' }), el('div', { class: 'fld' }, [inp]), el('div', { class: 'btns' }, [go])];
     if (pairing) { var u = el('button', { type: 'button', class: 'btn' }, ['Use my session ID (' + mmss(pairLeft()) + ' left)']); u.addEventListener('click', usePairing); kids.push(el('div', { class: 'btns' }, [u])); }
-    if (msg) kids.push(el('p', { class: msgBad ? 'err' : 'hint', text: msg }));
+    if (msg) kids.push(dpMsg(msg, msgBad));
     kids.push(el('p', { class: 'hint' }, ['No session ID? ', el('a', { href: '/pair', text: 'Pair WhatsApp' }), '. It works once and lasts 5 minutes. It stays on this page only.']));
     return el('div', { class: inline ? 'dp-inner' : 'panel mt dp-inner' }, kids);
   }
   function idLine(h) {
     var left = secsLeft(), clr = el('button', { type: 'button', class: 'lnk', text: 'Clear' }); clr.addEventListener('click', function () { clearSid('manual'); render(); });
     var kids = [el('p', { class: 'hint ok' }, ['Session ID verified · ', el('b', { id: 'dp-time', text: mmss(left) }), ' left · ', clr])];
-    if (msg) kids.push(el('p', { class: msgBad ? 'err' : 'hint', text: msg }));
+    if (msg) kids.push(dpMsg(msg, msgBad));
     if (h.kind !== 'github') kids.push(left <= 90 ? el('p', { class: 'hint warn' }, [el('b', { text: 'Under 90 seconds left. ' }), 'Pair again if you are not ready.']) : el('p', { class: 'hint', text: 'Run the steps now. Your ID is used when the bot starts.' }));
     return el('div', {}, kids);
   }
@@ -215,9 +219,12 @@
   function render() {
     var keep = window.scrollY, focused = document.activeElement && document.activeElement.id === 'dp-id';
     while (app.firstChild) app.removeChild(app.firstChild);
+    curMsg = null;
     app.appendChild(el('h2', { text: 'Where will it run?' }));
     app.appendChild(view());
     if (window.scrollTo && keep) window.scrollTo(0, keep);
+    var m = curMsg, t = m ? m.textContent : '';
+    if (t !== lastMsg) { lastMsg = t; if (m && m.scrollIntoView) m.scrollIntoView({ block: 'nearest' }); }   // a new result message is always brought into view
   }
 
   window.addEventListener('pagehide', function () { sid = ''; });
