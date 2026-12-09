@@ -329,3 +329,23 @@ test('dashboard layout (v4.0.0): the page is served and signed-out visitors see 
     for (const f of ['/dashboard.css', '/dashboard.js', '/dashboard-groups.js', '/dashboard-tools.js', '/dashboard-plugins.js', '/dashboard-admins.js']) assert.strictEqual((await fetch(s.base + f)).status, 200, f);
   } finally { s.close(); }
 });
+
+// ---- v4.1.0: the new Home (name, greeting, 3D bot, logs) ----
+test('Home (v4.1.0): the name is saved cleanly, shown back, can be removed, and needs a signed-in page of this site', async () => {
+  const s = await boot();
+  try {
+    const key = await collect(s);
+    const { cookie } = await signIn(s, key);
+    const set = (name, headers = { Cookie: cookie, ...CSRF }) => postJ(`${s.base}/api/dash/name`, { name }, headers);
+    assert.strictEqual((await me(s, cookie)).account.name, '');
+    assert.strictEqual((await (await set('  Ada <b>\n  Obi  ')).json()).name, 'Ada b Obi');
+    assert.strictEqual((await me(s, cookie)).account.name, 'Ada b Obi');
+    assert.strictEqual((await (await set('x'.repeat(80))).json()).name.length, 30);
+    assert.strictEqual((await set(5)).status, 400);
+    assert.strictEqual((await set('Eve', { Cookie: cookie })).status, 400, 'no header from another site');
+    assert.strictEqual((await set('Eve', CSRF)).status, 401, 'signed out');
+    assert.strictEqual((await (await set('')).json()).name, '');
+    assert.deepStrictEqual((await me(s, cookie)).bots[0].log, []);
+    assert.strictEqual((await fetch(`${s.base}/dashboard-scene.js`)).status, 200);
+  } finally { s.close(); }
+});

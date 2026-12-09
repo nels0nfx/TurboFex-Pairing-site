@@ -91,6 +91,7 @@
   function stamp(n) {   // what a piece looks like right now. Drawings are skipped: tf2-icons.js adds to them after they are drawn.
     if (n.nodeType === 3) return n.nodeValue;
     if (n.nodeName.toLowerCase() === 'svg') return '<svg>';
+    if (n.nodeName === 'DIV' && n.className === 'dh-scene') return '<scene>';   // the 3D picture is moved in after drawing
     var s = '<' + n.nodeName, i;
     for (i = 0; i < n.attributes.length; i++) s += ' ' + n.attributes[i].name + '=' + n.attributes[i].value;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(n.nodeName)) s += ' now=' + n.value;
@@ -114,15 +115,17 @@
   }
   function show() {
     var nodes = [].slice.call(arguments);
-    if (!(data && data.signedIn)) { app = null; box.textContent = ''; nodes.forEach(function (n) { if (n) box.appendChild(n); }); return; }
+    if (!(data && data.signedIn)) { document.body.classList.remove('dh-home'); app = null; box.textContent = ''; nodes.forEach(function (n) { if (n) box.appendChild(n); }); return; }
     if (!app || app.parentNode !== box) buildApp();
     paintShell();
+    document.body.classList.toggle('dh-home', nodes.some(function (n) { return n && n.className === 'dh-hero'; }));
     var key = [view, tab, botId, gateSec].join('|'), fresh = key !== pageKey, side = content.querySelector('.dh-side'), x = side ? side.scrollLeft : 0;
     var next = nodes.filter(Boolean);
     if (!fresh && same(content, next)) return;
     pageKey = key; content.className = 'dh-content' + (fresh ? ' dh-fresh' : '');   // the slide-in is only for a newly opened page
     content.textContent = ''; next.forEach(function (n) { content.appendChild(n); });
     var side2 = content.querySelector('.dh-side'); if (side2 && !fresh) side2.scrollLeft = x;   // keep the swiped row where you left it
+    var scene = content.querySelector('.dh-scene'); if (scene && window.TFBot) TFBot.mount(scene);
   }
   // a bottom sheet to choose the bot (only when there is more than one)
   var sheetEl = null;
@@ -208,33 +211,51 @@
       numberCard()
     );
   }
-  function botCard(b, now) {
-    var c = el('div', { class: 'dh-card' });
-    c.appendChild(el('div', { class: 'dh-row' },
-      el('span', { class: 'dh-tilei c-vio' }, ico('bot')),
-      el('div', { class: 'dh-grow' }, el('div', { class: 'dh-name' }, el('span', { text: b.label || 'Bot' })), el('div', { class: 'dh-state', text: b.online ? 'Online now' : 'Offline · seen ' + ago(b.lastSeen, now) })),
-      el('span', { class: 'dh-pill ' + (b.online ? 'ok' : 'warn') }, el('i', { class: 'dh-dot' + (b.online ? ' on' : '') }), (b.paused ? 'Paused' : b.online ? 'Online' : 'Offline'))
-    ));
-    c.appendChild(el('div', { class: 'dh-facts' },
-      fact('Version', b.version || 'not reported'), fact('Running for', b.online ? span(b.uptime) : '–'), fact('Mode', b.mode || '–'), fact('Runs on', b.platform || '–')
-    ));
-    var btns = el('div', { class: 'dh-btns' });
-    btns.appendChild(el('button', { class: 'dh-btn main', type: 'button', 'data-k': b.id, text: 'Manage', onclick: function () { openBot(b.id); } }));
-    var un = el('button', { class: 'dh-btn bad', type: 'button', text: 'Unlink' });
-    un.addEventListener('click', function () {
-      if (un.dataset.sure !== '1') { un.dataset.sure = '1'; un.textContent = 'Tap again to unlink'; setTimeout(function () { un.dataset.sure = ''; un.textContent = 'Unlink'; }, 5000); return; }
-      un.disabled = true;
+  // ---------- Home (v4.1.0): a greeting over the 3D bot, four boxes, then the logs ----------
+  function greeting() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+  function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : '–'; }
+  function stat(label, value, icon, color) { return el('div', { class: 'dh-stat c-' + color }, ico(icon), el('span', { text: label }), el('b', { text: value })); }
+  function botMenu(b) {   // the three dots: unlink lives here, away from Manage
+    closeSheet();
+    var un = sure('Unlink this bot', 'Tap again to unlink', 'bad', function () {
+      closeSheet();
       api('/api/dash/unlink', { botId: b.id }).then(function (r) { notice = r.ok ? msg('Unlinked. The bot keeps working; it just no longer reports here. To link it again, send .dashboard or link your number once more.') : msg((r.json && r.json.error) || 'Could not unlink. Try again.', true); load(); });
     });
-    btns.appendChild(un);
-    c.appendChild(btns);
-    return c;
+    sheetEl = el('div', { class: 'dh-sheetbg', onclick: function (e) { if (e.target === sheetEl) closeSheet(); } },
+      el('div', { class: 'dh-sheet', role: 'dialog', 'aria-label': 'Bot options' }, el('div', { class: 'dh-grab' }), el('h2', { text: b.label || 'Bot' }), un, el('button', { class: 'dh-btn', type: 'button', text: 'Close', onclick: closeSheet })));
+    document.body.appendChild(sheetEl); document.addEventListener('keydown', sheetKey);
+    var f = sheetEl.querySelector('button'); if (f) f.focus();
+  }
+  function homeTop(b, now) {
+    var name = data.account.name || '', many = data.bots.length > 1;
+    var state = b.paused ? 'Your bot is paused' : b.online ? 'Your bot is online' : 'Your bot is offline · seen ' + ago(b.lastSeen, now);
+    return el('div', { class: 'dh-hero' },
+      el('div', { class: 'dh-scene', 'aria-hidden': 'true' }),
+      el('div', { class: 'dh-hi' },
+        el('div', { class: 'dh-grow' },
+          el('h1', null, el('small', { text: greeting() + (name ? ',' : '') }), name ? el('span', { text: name }) : null),
+          el('p', { class: 'dh-live' + (b.online && !b.paused ? ' on' : ''), text: state }),
+          name ? null : el('button', { class: 'dh-link', type: 'button', text: 'Add your name', onclick: function () { goSec('account'); } }))),
+      many ? el('button', { class: 'dh-chip', type: 'button', 'aria-label': 'Choose a bot. Now: ' + (b.label || 'Bot'), onclick: chooseBot }, el('i', { class: 'dh-dot' + (b.online ? ' on' : '') }), el('span', { text: b.label || 'Bot' }), ico('chevD')) : null,
+      el('div', { class: 'dh-stats' },
+        stat('Version', b.version || '–', 'archive', 'vio'), stat('Running for', b.online ? span(b.uptime) : '–', 'refresh', 'cyan'),
+        stat('Mode', cap(b.mode), 'shield', 'pink'), stat('Runs on', cap(b.platform), 'phone', 'sky')),
+      el('div', { class: 'dh-manage' },
+        el('button', { class: 'dh-btn main', type: 'button', 'data-k': b.id, text: 'Manage bot', onclick: function () { openBot(b.id); } }),
+        el('button', { class: 'dh-btn dh-more', type: 'button', 'data-k': b.id, 'aria-label': 'Bot options', text: '⋯', onclick: function () { botMenu(b); } })));
+  }
+  function homeLogs(b) {
+    var l = b.log || [];
+    return el('div', { class: 'dh-logs' }, el('h2', { class: 'dh-sec', text: 'Logs' }),
+      el('div', { class: 'dh-card' }, l.length ? el('ul', { class: 'dh-list' }, l.map(function (e) {
+        return el('li', null, el('div', null, el('b', { text: TYPE[e.type] || e.type }), el('em', { class: e.st === 'done' ? 'ok' : e.st === 'queued' || e.st === 'sent' ? 'wait' : 'bad', text: STATE[e.st] || e.st })), el('span', { text: when(e.t) }));
+      })) : el('p', { text: 'Nothing yet. What you do from this dashboard is listed here.' })));
   }
   function viewBots() {
     var list = data.bots, now = data.now, out = [];
     var helping = data.helping || [];
     if (!list.length && !helping.length) out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'No bots yet' }), el('p', { text: 'Bots you link on this site appear here once they report in (this takes a minute or two after the bot starts). A bot made before this feature must be updated, then linked once more.' }), el('div', { class: 'dh-btns' }, el('a', { class: 'dh-btn main dh-a', href: '/deploy', text: 'Deploy a bot' }))));
-    list.forEach(function (b) { out.push(botCard(b, now)); });
+    if (list.length) { var b = botById(pickBot()); out.push(homeTop(b, now)); out.push(homeLogs(b)); }
     if (helping.length) {
       out.push(el('h2', { class: 'dh-sec', text: 'Groups you help manage' }));
       helping.forEach(function (h) {
@@ -245,6 +266,20 @@
     out.push(el('p', { class: 'dh-small', text: 'Bot missing? Link its number once more on the Pair page, then update the bot.' }));
     return out;
   }
+  function nameCard() {
+    var inp = el('input', { class: 'dh-input', type: 'text', maxlength: '30', autocomplete: 'given-name', placeholder: 'Your name', 'aria-label': 'Your name' });
+    inp.value = data.account.name || '';
+    var out = el('div');
+    var save = el('button', { class: 'dh-btn main', type: 'button', text: 'Save name', onclick: function () {
+      save.disabled = true;
+      api('/api/dash/name', { name: inp.value }).then(function (r) {
+        save.disabled = false; out.textContent = '';
+        if (!r.ok) return out.appendChild(msg((r.json && r.json.error) || 'Could not save. Try again.', true));
+        data.account.name = r.json.name; inp.value = r.json.name; out.appendChild(msg('Saved.'));
+      }).catch(function () { save.disabled = false; out.textContent = ''; out.appendChild(msg('Could not reach the site. Try again.', true)); });
+    } });
+    return el('div', { class: 'dh-card' }, el('h2', { text: 'Your name' }), el('p', { text: 'Home greets you with it. Leave it empty to remove it.' }), el('div', { class: 'dh-field' }, inp), el('div', { class: 'dh-btns' }, save), out);
+  }
   function appearanceCard() {   // dark, light or follow the phone (the choice itself is made by tf2-theme.js and kept on this device)
     var mode = window.TFTheme ? TFTheme.mode() : 'system', seg = el('div', { class: 'dh-seg', role: 'group', 'aria-label': 'Appearance' });
     [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']].forEach(function (o) {
@@ -253,7 +288,7 @@
     return el('div', { class: 'dh-card' }, el('h2', { text: 'Appearance' }), el('p', { text: 'System follows your phone.' }), seg);
   }
   function viewAccount() {
-    var a = data.account, out = [appearanceCard()];
+    var a = data.account, out = [nameCard(), appearanceCard()];
     out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Sign-in methods' }),
       el('ul', { class: 'dh-list' }, a.methods.map(function (m) { return el('li', null, el('b', { text: m.type === 'whatsapp' ? 'WhatsApp' : m.type }), el('span', { text: m.label })); })),
       el('p', { text: 'More ways to sign in will be added later.' })));
@@ -270,7 +305,7 @@
   }
 
   // ---------- one bot ----------
-  var TYPE = { status: 'Status check', restart: 'Restart', update: 'Update', settings: 'Settings change', 'signin.code': 'Sign-in code' };
+  var TYPE = { status: 'Status check', restart: 'Restart', update: 'Update', settings: 'Settings change', 'signin.code': 'Sign-in code', 'group.set': 'Group settings', 'owner.set': 'Bot settings', 'bc.start': 'Broadcast', 'bc.stop': 'Broadcast stop', 'keys.set': 'API key saved', 'keys.remove': 'API key removed', 'keys.reveal': 'API key shown', 'reset.start': 'Reset settings', 'reset.undo': 'Undo reset', 'backup.get': 'Backup download', 'backup.preview': 'Backup check', 'backup.apply': 'Backup restore', 'plugins.prepare': 'Plugin check', 'plugins.install': 'Plugin install', 'plugins.set': 'Plugin change', 'admins.add': 'Admin invited', 'admins.remove': 'Admin removed' };
   var STATE = { queued: 'Waiting for the bot', sent: 'Running', done: 'Done', failed: 'Failed', expired: 'Not picked up', lost: 'No answer' };
   var LANG = { auto: 'Automatic', en: 'English', fr: 'French', es: 'Spanish', pt: 'Portuguese', ar: 'Arabic', id: 'Indonesian' };
   function when(t) { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
@@ -493,7 +528,7 @@
     if (view === 'gate') return renderGate();
     var who = data.account.methods[0] ? data.account.methods[0].label : 'you';
     if (tab === 'account') { head('Account', 'Signed in as ' + who + '.'); return show.apply(null, [notice].concat(viewAccount())); }
-    head('Your bots', 'Signed in as ' + who + '.');
+    head('Your bots', 'Signed in as ' + who + '.');   // hidden when the greeting is shown
     show.apply(null, [notice].concat(viewBots()));
   }
 

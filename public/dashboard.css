@@ -151,6 +151,35 @@ body.dhpage main { padding-bottom: 8px; }
 .dh-sheetbtn .dh-dot.on { background: rgb(var(--ok)); }
 .dh-grow { flex: 1; min-width: 0; }
 
+/* ---------- Home (v4.1.0): the greeting and four boxes sit on top of the 3D bot ---------- */
+body.dhpage.dh-home .ph { display: none; }
+body.dhpage.dh-home .sec { margin-top: 0; }
+#dash .dh-hero { position: relative; isolation: isolate; padding-top: 22px; margin-bottom: 6px; }
+#dash .dh-scene { position: absolute; z-index: -1; top: 0; left: calc(-1 * var(--px)); right: calc(-1 * var(--px)); height: 300px; overflow: hidden; background: radial-gradient(circle at 78% 26%, rgb(var(--vio) / .32), transparent 55%); }
+#dash .dh-bot3d { display: block; width: 100%; height: 100%; }
+#dash .dh-hi { display: flex; align-items: flex-start; gap: 10px; min-height: 156px; }
+#dash .dh-hi h1 { margin: 0; max-width: 58%; color: var(--t); line-height: 1.2; overflow-wrap: anywhere; }
+#dash .dh-hi h1 small { display: block; font-size: 15px; font-weight: 500; color: var(--b); }
+#dash .dh-hi h1 span { display: block; font-size: 30px; font-weight: 700; margin-top: 4px; }
+#dash .dh-live { margin: 6px 0 0; max-width: 55%; font-size: 13px; color: var(--m); }
+#dash .dh-live.on { color: rgb(var(--ok)); }
+#dash .dh-link { padding: 8px 0; border: 0; background: none; color: rgb(var(--acc)); font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+#dash .dh-hero > .dh-chip { margin: 0 0 10px; }
+#dash .dh-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#dash .dh-stat { min-width: 0; padding: 13px; border-radius: 18px; border: 1px solid var(--line2); background: rgb(var(--bgc) / .76); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+#dash .dh-stat svg { display: block; width: 21px; height: 21px; margin-bottom: 8px; color: rgb(var(--c)); }
+#dash .dh-stat span { display: block; font-size: 12px; color: var(--m); }
+#dash .dh-stat b { display: block; font-size: 19px; color: var(--t); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dash .dh-manage { display: flex; gap: 8px; margin-top: 12px; }
+#dash .dh-manage .dh-btn { flex: 1; }
+#dash .dh-manage .dh-more { flex: 0 0 52px; padding: 0; font-size: 20px; }
+#dash .dh-logs .dh-card { padding-top: 6px; padding-bottom: 6px; }
+#dash .dh-logs .dh-card p { padding: 8px 0; margin: 0; }
+#dash .dh-logs em { margin-left: 8px; font-style: normal; font-size: 12px; color: rgb(var(--ok)); }
+#dash .dh-logs em.wait { color: rgb(var(--warn)); }
+#dash .dh-logs em.bad { color: rgb(var(--bad)); }
+.dh-sheet .dh-btn.bad { background: rgb(var(--bad) / .1); border-color: rgb(var(--bad) / .45); color: rgb(var(--bad)); }
+
 /* ---------- computers: the bottom bar becomes a side menu ---------- */
 @media (min-width: 960px) {
   #dash .dh-app { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 32px; padding-bottom: 40px; align-items: start; }
@@ -161,6 +190,10 @@ body.dhpage main { padding-bottom: 8px; }
   #dash .dh-navbtn[aria-current="page"]::before { display: none; }
   #dash .dh-navbtn svg { width: 20px; height: 20px; }
   #dash .dh-bar { bottom: 12px; }
+  #dash .dh-scene { left: 0; right: 0; border-radius: 24px; }
+  #dash .dh-hi, #dash .dh-hero > .dh-chip { padding-left: 20px; padding-right: 20px; }
+  #dash .dh-hero > .dh-chip { margin-left: 20px; padding: 0 12px; }
+  #dash .dh-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   #dash .dh-tiles { grid-template-columns: repeat(3, 1fr); }
   #dash .dh-tiles.four { grid-template-columns: repeat(4, 1fr); }
   #dash .dh-groupwrap { grid-template-columns: 220px minmax(0, 1fr); }

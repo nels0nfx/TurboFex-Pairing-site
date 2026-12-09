@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-08 (pair site v4.0.3)
+Last updated: 2026-12-09 (pair site v4.1.0; new dashboard Home approved)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -25,6 +25,8 @@ Everything below was said or chosen by the owner. Do not undo it. If a later mes
 - For a site-wide pass, FIRST inspect every route and report which pages are new, which are old and which need restructuring, and only then change files (2026-11-19). Show a page-by-page plan when he asks for one and wait for approval.
 - Project rules (also in the Claude project instructions): read the bot's `OWNER_PREFERENCES.private.md`, `AGENTS.md`, `PROJECT_GUIDE.md` and this file before changing anything. Bot task = only the bot project, site task = only the site project. The bot's private preference file is the authority for the bot and plugin decisions (summary in 0.5).
 - When a new rule replaces an old one, keep the old line and mark it SUPERSEDED with the date (see 0.6).
+
+- Hosting (2026-12-09): the site runs on the owner's VPS, NOT Render, and the VPS redeploys by itself after a push. Older mentions of Render in this file are SUPERSEDED.
 
 ### 0.2 How to deliver (every time)
 - ZIP layout: `changelog.txt` at the top plus the folder `pairsite/` (no other folder). The file name carries the new version, always higher than the last: `turbofex-pairsite-vX_Y_Z.zip`. Bump `package.json` AND `web/package.json`.
@@ -89,6 +91,11 @@ cd ~/TurboFex-Pairing-site && rm -rf ~/tfx-tmp && mkdir ~/tfx-tmp && unzip -o ~/
 - SUPERSEDED 2026-11-23: any full-screen loading screen (start-up logo screen, page-load screen) is removed; only local loaders remain.
 - SUPERSEDED 2026-11-23: the 0.18 s colour fade on theme switch (it made parts flash light); the switch is instant.
 - SUPERSEDED 2026-12-04: the first dashboard menu item "Bots" is called "Home".
+
+## v4.1.0 - Dashboard Home
+- Owner approved (2026-12-09): greeting + his name, one large animated 3D illustration in the BACKGROUND with the four boxes sitting on top, 2x2 boxes, logs below, no quick actions. He rejected small pictures inside the boxes and flat drawings: illustrations should be sharp, 3D, animated and look real.
+- Name is typed in Account (`account.name`, POST /api/dash/name), not taken from WhatsApp. The picture is `public/dashboard-scene.js` (plain WebGL). Home logs come from `/api/dash/me` (`bots[].log`) so Home does not mark bots as watched.
+- Open: the privacy page does not mention the user dashboard or the saved name; wording needs the owner's OK.
 
 ## v4.0.3 - Dashboard redraw rule
 - The page polls every 4 s. `show()` in `public/dashboard.js` redraws only when the content changed. A button or row whose action depends on an id or code that is not visible must carry it in `data-k`. Do not set `--c` on `.dh-tile`, `.dh-tilei` or `.dh-navbtn` themselves (it overrides the colour classes).

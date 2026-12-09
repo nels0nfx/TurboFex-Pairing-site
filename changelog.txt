@@ -1,4 +1,7 @@
 CHANGED IN THE NEXT VERSION
+- NEW (pairsite v4.1.0): the dashboard Home has a new look: a greeting with your name over an animated 3D bot, four boxes (version, running for, mode, runs on), a Manage bot button and your latest logs. Dark and light.
+- NEW (pairsite v4.1.0): "Your name" in Account. It is used for the greeting only; leave it empty to remove it.
+- CHANGED (pairsite v4.1.0): Unlink moved into the three-dot button beside Manage bot.
 - FIXED (pairsite v4.0.3): the dashboard blinked every few seconds. It now redraws only when something really changed, and the slide-in plays only when you open a page.
 - FIXED (pairsite v4.0.3): a row you swiped sideways (the tabs inside a group or Bot settings) jumped back to the start. It now stays where you left it.
 - FIXED (pairsite v4.0.3): the bottom bar and tile icons were all violet. Each one has its own colour again.

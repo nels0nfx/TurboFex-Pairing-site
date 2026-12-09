@@ -149,11 +149,13 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     const { s, a } = ctxSess, t = now();
     const list = [...bots.values()].filter((b) => b.acct === a.id).sort((x, y) => (y.at || 0) - (x.at || 0)).map((b) => ({
       id: b.id, label: b.l, online: !!b.at && t - b.at < ONLINE_MS, lastSeen: b.at || 0, version: b.v, uptime: b.up, platform: b.plat, mode: b.mode, since: b.created, paused: !!b.paused,
+      // the last few actions for Home. Reading this does not mark the bot as watched, so it does not make the bot report more often.
+      log: ((audits.get(a.id) || {}).list || []).filter((e) => e.bot === b.id).slice(0, 5).map((e) => ({ t: e.t, type: e.type, st: e.st, by: e.by })),
     }));
     const ses = [...sess.values()].filter((x) => x.acct === a.id).sort((x, y) => y.last - x.last).map((x) => ({ id: x.id, device: x.dev, last: x.last, current: x.id === s.id }));
     const mine = new Set((a.ids || []).filter((i) => i.t === 'whatsapp').map((i) => i.h));
     const helping = [...bots.values()].filter((b) => b.acct !== a.id && (b.admins || []).some((x) => mine.has(x.nh))).map((b) => ({ id: b.id, owner: b.l, as: (b.admins.find((x) => mine.has(x.nh)) || {}).label || '', online: !!b.at && t - b.at < ONLINE_MS }));
-    return { signedIn: true, account: { id: a.id.slice(0, 6), created: a.created, methods: (a.ids || []).map((i) => ({ type: i.t, label: i.l })) }, bots: list, helping, sessions: ses, now: t };
+    return { signedIn: true, account: { id: a.id.slice(0, 6), created: a.created, name: a.name || '', methods: (a.ids || []).map((i) => ({ type: i.t, label: i.l })) }, bots: list, helping, sessions: ses, now: t };
   }
 
   function removeAccount(a) {
@@ -319,6 +321,11 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
 
     if (p === '/api/dash/logout') { sess.delete(me.s.id); drop('sess', me.s.id); clear(); return send(res, 200, { ok: true }), true; }
     if (p === '/api/dash/logout-all') { for (const s of [...sess.values()]) if (s.acct === me.a.id) { sess.delete(s.id); drop('sess', s.id); } clear(); return send(res, 200, { ok: true }), true; }
+    if (p === '/api/dash/name') {   // the name Home greets you with. Empty removes it.
+      const b = await json(); if (!b || typeof b.name !== 'string') return send(res, 400, { error: 'Bad request.' }), true;
+      me.a.name = [...b.name.replace(/[\p{C}<>]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, 30).join('').trim(); save('acct', me.a);
+      return send(res, 200, { ok: true, name: me.a.name }), true;
+    }
     if (p === '/api/dash/unlink') {
       const b = await json(); const rec = b && reBot.test(String(b.botId)) ? bots.get(String(b.botId)) : null;
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
