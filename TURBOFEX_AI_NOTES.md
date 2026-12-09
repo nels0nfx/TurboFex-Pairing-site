@@ -92,6 +92,9 @@ cd ~/TurboFex-Pairing-site && rm -rf ~/tfx-tmp && mkdir ~/tfx-tmp && unzip -o ~/
 - SUPERSEDED 2026-11-23: the 0.18 s colour fade on theme switch (it made parts flash light); the switch is instant.
 - SUPERSEDED 2026-12-04: the first dashboard menu item "Bots" is called "Home".
 
+## Push block warning (2026-12-09)
+- ALWAYS use the temp-folder template (cp -r ~/tfx-tmp/pairsite/. .). Plain `unzip` in the repo makes a nested pairsite/ folder; the VPS runs the TOP LEVEL, so the site silently stays on the old version. Check with `curl -s https://turbofex.duckdns.org/health` after a push. The VPS auto-deploys with turbofex-deploy.timer (every 20 s, /usr/local/bin/turbofex-deploy.sh, repo at /home/ubuntu/pairsite).
+
 ## v4.2.2 - Messages
 - Owner dislikes messages that appear where he cannot see them (top of the page, or touching a button). Action results use `note()` in dashboard.js (a pop-up under the header, passed to the page scripts as `c.note`); `msg()` stays only for messages that describe a state (offline, update needed).
 
