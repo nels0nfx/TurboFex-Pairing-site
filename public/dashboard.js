@@ -524,18 +524,22 @@
   function goSec(sec) {
     closeSheet(); hideToast(); notice = null; bd = null; waitId = null; botMsg = null;
     if (G) G.close(); if (O) O.close(); if (T) T.close(); if (A) A.close(); if (AD) AD.close(); if (P) P.close();
-    if (sec === 'home') { view = 'list'; tab = 'bots'; botId = null; return load(); }
+    if (sec === 'home') { view = 'list'; tab = 'bots'; botId = null; if (data && data.signedIn) render(); return load(); }   // show the page at once, refresh behind it
     if (sec === 'account') { view = 'list'; tab = 'account'; botId = null; return render(); }
+    if (data && data.signedIn) { api('/api/dash/me').then(function (r) { if (r.ok && r.json.signedIn) data = r.json; }); return enter(sec); }   // no waiting: the list is already here, refresh behind it
     return api('/api/dash/me').then(function (r) {
       if (!r.ok || !r.json.signedIn) { data = { signedIn: false }; view = 'list'; return render(); }
-      data = r.json; var id = pickBot();
-      if (!id) { gateSec = sec; gate = { kind: 'nobot' }; view = 'gate'; return render(); }
-      botId = id; var b = botById(id);
-      if (!b.online) { gateSec = sec; gate = { kind: 'offline', bot: b }; view = 'gate'; return render(); }
-      if (sec === 'groups') return openGroups();
-      if (sec === 'plugins') return openPlugins();
-      view = 'toolshub'; render();
+      data = r.json; return enter(sec);
     }).catch(function () { head('Dashboard', ''); show(msg('Could not reach the site. Check your connection and try again.', true)); });
+  }
+  function enter(sec) {
+    var id = pickBot();
+    if (!id) { gateSec = sec; gate = { kind: 'nobot' }; view = 'gate'; return render(); }
+    botId = id; var b = botById(id);
+    if (!b.online) { gateSec = sec; gate = { kind: 'offline', bot: b }; view = 'gate'; return render(); }
+    if (sec === 'groups') return openGroups();
+    if (sec === 'plugins') return openPlugins();
+    view = 'toolshub'; render();
   }
   function render() {
     if (!data || !data.signedIn) return viewSignedOut();

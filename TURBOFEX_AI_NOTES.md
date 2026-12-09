@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-09 (pair site v4.2.4)
+Last updated: 2026-12-09 (pair site v4.2.5)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -95,8 +95,8 @@ cd ~/TurboFex-Pairing-site && rm -rf ~/tfx-tmp && mkdir ~/tfx-tmp && unzip -o ~/
 ## Push block warning (2026-12-09)
 - ALWAYS use the temp-folder template (cp -r ~/tfx-tmp/pairsite/. .). Plain `unzip` in the repo makes a nested pairsite/ folder; the VPS runs the TOP LEVEL, so the site silently stays on the old version. Check with `curl -s https://turbofex.duckdns.org/health` after a push. The VPS auto-deploys with turbofex-deploy.timer (every 20 s, /usr/local/bin/turbofex-deploy.sh, repo at /home/ubuntu/pairsite).
 
-## v4.2.4 - Dashboard speed
-- dashboard-scene.js: canvas drawn at 0.7 of CSS pixels, ~20 fps, no drawing while scrolling, and 10 slow frames in a row freezes the scene to a still picture. Owner reported the dashboard 'super slow' on his iPhone (cause not measured on a real phone).
+## v4.2.5 - Dashboard tab speed
+- Owner said the slowness is going from tab to tab (NOT the 3D picture). He ordered the v4.2.4 3D changes reverted (sharp, 30 fps, keeps moving while scrolling): do not lower the 3D quality or add scroll pausing again. `goSec` now draws from the data already in memory and refreshes `/api/dash/me` behind it (`enter(sec)`), and Home renders at once before `load()`.
 
 ## v4.2.3 - Deploy page messages
 - deploy.js: result messages use `dpMsg()` (box `.dp-msg` ok/bad/info in tf2-deploy.css) and `render()` scrolls a NEW message into view. The copy/download toast stays the small bottom pill.
