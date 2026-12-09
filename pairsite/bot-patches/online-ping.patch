@@ -1,0 +1,84 @@
+diff --git a/core/onlineping.js b/core/onlineping.js
+new file mode 100644
+--- /dev/null	2026-11-25 00:10:50.221502129 +0000
++++ b/core/onlineping.js	2026-11-28 11:57:09.280044489 +0000
+@@ -0,0 +1,47 @@
++'use strict';
++// core/onlineping.js: tells the pairing site that this bot really is online.
++// Best effort: it never throws, never delays the bot and sends no login data. It sends only the one-time token the site gave the bot when it
++// collected its login, and the WhatsApp number it is online as. The site counts it only if both match the pairing it just made.
++const fs = require('fs');
++const path = require('path');
++const { DATA } = require('./paths');
++
++const FILE = () => path.join(DATA, 'online-token.txt');
++
++function saveToken(token) {   // called when the login is collected (sessionid.js, or the one-file launcher)
++  if (!/^[a-f0-9]{32}$/i.test(String(token || ''))) return false;
++  try {
++    fs.mkdirSync(DATA, { recursive: true });
++    fs.writeFileSync(FILE(), String(token).toLowerCase() + '\n');
++    return true;
++  } catch (err) {
++    return false;
++  }
++}
++
++async function send(sock, config = require('../config'), fetchFn = globalThis.fetch) {
++  try {
++    let token = '';
++    try {
++      token = fs.readFileSync(FILE(), 'utf8').trim();
++    } catch (err) {
++      return false; // nothing to report: this login did not come from the pairing site
++    }
++    const jid = sock && sock.user && sock.user.id;
++    if (!/^[a-f0-9]{32}$/i.test(token) || !/^\d{6,16}(:\d+)?@s\.whatsapp\.net$/.test(String(jid || ''))) return false;
++    const base = String(config.pairSiteUrl || '').trim().replace(/\/+$/, '');
++    if (!/^https?:\/\//i.test(base)) return false;
++    const res = await fetchFn(`${base}/api/bot/online`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, jid }), signal: AbortSignal.timeout(15000) });
++    if (!res.ok) return false; // the site was asleep or refused: the token stays, and the next connection tries again
++    try {
++      fs.rmSync(FILE(), { force: true }); // reported once; reconnects do not repeat it
++    } catch (err) {
++      // not important
++    }
++    return true;
++  } catch (err) {
++    return false;
++  }
++}
++
++module.exports = { send, saveToken, FILE };
+--- a/core/sessionid.js	2026-11-25 22:26:02.000000000 +0000
++++ b/core/sessionid.js	2026-11-28 11:57:09.298033337 +0000
+@@ -148,7 +148,14 @@
+     try {
+       const res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs) });
+       if (res.status === 404 || res.status === 400) return { status: res.status };
+-      if (res.ok) return { status: 200, creds: await res.json() };
++      if (res.ok) {
++        try {
++          if (res.headers && res.headers.get) require('./onlineping').saveToken(res.headers.get('x-tfx-online-token')); // lets the bot tell the site it is online
++        } catch (err) {
++          // never matters
++        }
++        return { status: 200, creds: await res.json() };
++      }
+       last = new Error(`the site answered ${res.status}`);
+     } catch (err) {
+       last = err;
+--- a/whatsapp/connection.js	2026-11-25 22:26:02.000000000 +0000
++++ b/whatsapp/connection.js	2026-11-28 11:57:09.298554696 +0000
+@@ -353,6 +353,11 @@
+ 
+     if (connection === 'open') {
+       require('../core/chatlog').banner(`${brand.botName} is online as ${sock.user?.id}`);
++      try {
++        require('../core/onlineping').send(sock); // tells the pairing site this bot is online (best effort, not awaited)
++      } catch (err) {
++        // never matters
++      }
+       scheduler.start(sock);
+       Promise.resolve()
+         .then(() => require('../core/plugins').start(sock))

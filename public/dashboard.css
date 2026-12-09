@@ -115,10 +115,10 @@ body.dhpage main { padding-bottom: 8px; }
 #dash .dh-gname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 #dash .dh-gsize { font-size: 12.5px; color: var(--m); flex: 0 0 auto; }
 #dash .dh-groupwrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
-#dash .dh-side { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px 8px; scrollbar-width: none; }
+#dash .dh-side { display: flex; gap: 4px; overflow-x: auto; margin: 0; padding: 4px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); scrollbar-width: none; }
 #dash .dh-side::-webkit-scrollbar { display: none; }
-#dash .dh-sidebtn { flex: 0 0 auto; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s1); color: var(--b); font-size: 14px; cursor: pointer; font-family: inherit; }
-#dash .dh-sidebtn[aria-selected="true"] { background: rgb(var(--sc) / .14); color: var(--t); font-weight: 600; border-color: rgb(var(--sc) / .6); }
+#dash .dh-sidebtn { flex: 0 0 auto; height: 38px; padding: 0 14px; border-radius: 10px; border: 0; background: transparent; color: var(--m); font-size: 14px; cursor: pointer; font-family: inherit; }
+#dash .dh-sidebtn[aria-selected="true"] { background: var(--s1); color: var(--t); font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--sc) / .6) inset; }
 #dash .dh-main { margin: 0; }
 #dash .dh-h3 { color: var(--t); font-size: 14px; font-weight: 600; margin: 18px 0 4px; }
 #dash .dh-pv { margin-top: 10px; border-left: 3px solid rgb(var(--acc) / .6); background: var(--s2); border-radius: 12px; padding: 8px 12px; }
@@ -211,13 +211,13 @@ body.dhpage.dh-home .sec { margin-top: 0; }
   #dash .dh-tiles { grid-template-columns: repeat(3, 1fr); }
   #dash .dh-tiles.four { grid-template-columns: repeat(4, 1fr); }
   #dash .dh-groupwrap { grid-template-columns: 220px minmax(0, 1fr); }
-  #dash .dh-side { flex-direction: column; overflow: visible; margin: 0; padding: 0; }
-  #dash .dh-sidebtn { text-align: left; border-radius: 14px; height: 42px; }
+  #dash .dh-side { flex-direction: column; overflow: visible; }
+  #dash .dh-sidebtn { text-align: left; height: 42px; }
 }
 @media (min-width: 720px) and (max-width: 959px) {
   #dash .dh-groupwrap { grid-template-columns: 200px minmax(0, 1fr); }
-  #dash .dh-side { flex-direction: column; overflow: visible; margin: 0; padding: 0; }
-  #dash .dh-sidebtn { text-align: left; border-radius: 14px; height: 42px; }
+  #dash .dh-side { flex-direction: column; overflow: visible; }
+  #dash .dh-sidebtn { text-align: left; height: 42px; }
   #dash .dh-tiles { grid-template-columns: repeat(3, 1fr); }
   #dash .dh-tiles.four { grid-template-columns: repeat(4, 1fr); }
 }

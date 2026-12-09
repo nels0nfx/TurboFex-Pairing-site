@@ -1,0 +1,241 @@
+/* Dashboard (v3.49.0 look). One layout for every section: a bottom bar on phones, a side menu on computers.
+   Only the site's own tokens (tf2.css) are used, so dark and light both work and the brand colour stays in one place.
+   Every class the page scripts use is styled here (dh-*). No inline styles anywhere (the site's security rule forbids them). */
+body.dhpage main { padding-bottom: 8px; }
+.dh-col { max-width: 1040px; }
+#dash { --sc: var(--vio); }
+/* each piece's own colour. The pieces below must not set --c themselves, or it beats these and every icon turns violet. */
+#dash .c-vio { --c: var(--vio); } #dash .c-cyan { --c: var(--cyan); } #dash .c-amber { --c: var(--warn); } #dash .c-pink { --c: var(--pink); } #dash .c-sky { --c: var(--sky); } #dash .c-bad { --c: var(--bad); } #dash .c-fuc { --c: var(--fuc); } #dash .c-ok { --c: var(--ok); }
+
+/* ---------- the frame ---------- */
+#dash .dh-app { --sc: var(--vio); display: block; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+#dash .dh-app[data-sec="groups"] { --sc: var(--cyan); } #dash .dh-app[data-sec="tools"] { --sc: var(--warn); } #dash .dh-app[data-sec="plugins"] { --sc: var(--pink); } #dash .dh-app[data-sec="account"] { --sc: var(--sky); }
+#dash .dh-col2 { min-width: 0; }
+#dash .dh-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; justify-content: space-around; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); background: rgb(var(--bgc) / .9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
+#dash .dh-navbtn { position: relative; flex: 1; max-width: 96px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 2px; border: 0; background: none; color: var(--m); font-size: 11px; cursor: pointer; font-family: inherit; }
+#dash .dh-navbtn svg { width: 24px; height: 24px; transition: transform .2s; }
+#dash .dh-navbtn[aria-current="page"] { color: rgb(var(--c)); font-weight: 600; }
+#dash .dh-navbtn[aria-current="page"] svg { transform: translateY(-1px) scale(1.06); }
+#dash .dh-navbtn[aria-current="page"]::before { content: ""; position: absolute; top: -7px; width: 28px; height: 3px; border-radius: 0 0 4px 4px; background: rgb(var(--c)); box-shadow: 0 0 14px rgb(var(--c) / .8); }
+#dash .dh-navbtn:focus-visible { outline: 2px solid rgb(var(--c)); outline-offset: -2px; border-radius: 12px; }
+
+/* the bot you are working on */
+#dash .dh-sub { display: flex; margin: 0 0 14px; }
+#dash .dh-sub:empty { display: none; }
+#dash .dh-chip { display: inline-flex; align-items: center; gap: 9px; height: 38px; padding: 0 12px 0 11px; max-width: 100%; border-radius: 999px; border: 1px solid var(--line2); background: var(--s1); color: var(--t); font-size: 14px; font-family: inherit; cursor: pointer; }
+#dash .dh-chip.one { cursor: default; }
+#dash .dh-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dash .dh-chip svg { width: 15px; height: 15px; color: var(--m); flex: none; }
+#dash .dh-dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 9px; background: var(--d); display: inline-block; }
+#dash .dh-dot.on { background: rgb(var(--ok)); box-shadow: 0 0 0 3px rgb(var(--ok) / .2); }
+
+/* ---------- cards and text ---------- */
+#dash .dh-card { border: 1px solid var(--line2); background: var(--s1); border-radius: 20px; padding: 16px; margin: 0 0 12px; }
+#dash .dh-card h2, #dash .dh-card h3 { color: var(--t); font-size: 16px; font-weight: 600; margin: 0 0 6px; }
+#dash .dh-card p { font-size: 13.5px; line-height: 1.55; color: var(--m); margin: 4px 0 0; }
+#dash h2.dh-sec { margin: 22px 2px 10px; font-size: 11.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--d); }
+#dash .dh-small { font-size: 12.5px; color: var(--m); margin: 10px 0 0; }
+#dash .dh-note { margin: 0 2px 14px; }
+#dash .dh-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+#dash .dh-row > h2, #dash .dh-row > h3 { margin: 0; }
+#dash .dh-grow { flex: 1; min-width: 0; }
+#dash .dh-name { color: var(--t); font-weight: 600; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dash .dh-state { font-size: 12.5px; color: var(--m); margin-top: 1px; }
+#dash .dh-tilei { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border-radius: 14px; color: rgb(var(--c)); background: rgb(var(--c) / .14); border: 1px solid rgb(var(--c) / .3); }
+#dash .dh-tile .dh-tilei svg, #dash .dh-tilei svg { width: 22px; height: 22px; }
+#dash .dh-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; color: rgb(var(--ok)); background: rgb(var(--ok) / .13); border: 1px solid rgb(var(--ok) / .3); }
+#dash .dh-pill.warn { color: rgb(var(--warn)); background: rgb(var(--warn) / .13); border-color: rgb(var(--warn) / .3); }
+#dash .dh-pill .dh-dot { width: 7px; height: 7px; flex-basis: 7px; box-shadow: none; background: currentColor; }
+#dash .dh-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 14px 0 0; }
+#dash .dh-facts div { background: var(--s2); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+#dash .dh-facts span { display: block; font-size: 11.5px; color: var(--d); }
+#dash .dh-facts b { display: block; font-size: 14px; color: var(--t); font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dash code { font-family: var(--mono); background: var(--s3); color: var(--t); padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+#dash .dh-msg { border: 1px solid var(--line2); border-radius: 14px; padding: 12px 14px; font-size: 13.5px; color: var(--b); margin: 0 0 12px; background: var(--s1); }
+#dash .dh-msg.err { border-color: rgb(var(--bad) / .5); background: rgb(var(--bad) / .07); color: var(--t); }
+#dash .dh-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--m); }
+#dash .dh-list li:first-child { border-top: 0; }
+#dash .dh-list b { color: var(--t); font-weight: 500; }
+#dash .dh-list li > span { text-align: right; min-width: 0; }
+#dash .dh-a { display: inline-flex; align-items: center; justify-content: center; }
+#dash .dh-steps { counter-reset: s; margin: 10px 0 0; }
+#dash .dh-steps li { counter-increment: s; display: flex; gap: 12px; padding: 9px 0; font-size: 14px; color: var(--b); }
+#dash .dh-steps li::before { content: counter(s); width: 26px; height: 26px; min-width: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; color: rgb(var(--cyan)); background: rgb(var(--cyan) / .12); border: 1px solid rgb(var(--cyan) / .4); }
+
+/* ---------- buttons and forms ---------- */
+#dash .dh-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+#dash .dh-btns.top { margin: 0 0 12px; }
+#dash .dh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 14px; border: 1px solid var(--line2); background: var(--s2); color: var(--t); font-size: 14.5px; font-weight: 600; cursor: pointer; font-family: inherit; transition: transform .12s, background-color .18s; }
+#dash .dh-btn:active { transform: scale(.98); }
+#dash .dh-btn.main { background: var(--btn); border-color: transparent; color: #fff; }
+#dash .dh-btn.main:hover { background: var(--btn2); }
+#dash .dh-btn.bad { background: rgb(var(--bad) / .1); border-color: rgb(var(--bad) / .45); color: rgb(var(--bad)); }
+#dash .dh-btn[disabled] { opacity: .5; cursor: default; transform: none; }
+#dash .dh-btns.top .dh-btn { min-height: 38px; padding: 0 12px 0 8px; background: none; border-color: transparent; color: var(--b); font-weight: 500; margin-left: -8px; }
+#dash .dh-btns > .dh-btn { flex: 1 1 140px; }
+#dash .dh-btns.top > .dh-btn { flex: 0 0 auto; }
+#dash .dh-field { margin: 14px 0 0; }
+#dash .dh-field label { display: block; font-size: 12.5px; color: var(--d); margin: 0 0 6px; }
+#dash .dh-field small { display: block; font-size: 12px; color: var(--m); margin-top: 6px; }
+#dash .dh-input { width: 100%; height: 48px; border-radius: 14px; border: 1px solid var(--line2); background: var(--s2); color: var(--t); font-size: 15px; padding: 0 14px; font-family: inherit; }
+#dash .dh-input:focus-visible { outline: none; border-color: rgb(var(--acc)); box-shadow: 0 0 0 3px rgb(var(--acc) / .18); }
+#dash .dh-area { height: auto; min-height: 96px; padding: 12px 14px; resize: vertical; line-height: 1.45; }
+#dash .dh-step2 { display: none; margin-top: 12px; }
+#dash .dh-step2.show { display: block; }
+#dash .dh-switch { width: 46px; height: 28px; min-width: 46px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s3); position: relative; cursor: pointer; padding: 0; transition: background-color .2s; }
+#dash .dh-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--b); transition: transform .2s, background-color .2s; }
+#dash .dh-switch.on { background: var(--btn); border-color: transparent; }
+#dash .dh-switch.on::after { transform: translateX(18px); background: #fff; }
+#dash .dh-switch[disabled] { opacity: .5; cursor: default; }
+#dash .dh-frow.tog { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#dash .dh-frow.tog label { margin: 0; color: var(--t); font-size: 14.5px; }
+#dash .dh-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; margin-top: 12px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); }
+#dash .dh-segbtn { height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--m); font-size: 13.5px; cursor: pointer; font-family: inherit; }
+#dash .dh-segbtn[aria-pressed="true"] { background: var(--s1); color: var(--t); font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--acc) / .5) inset; }
+#dash :focus-visible { outline: 2px solid rgb(var(--acc)); outline-offset: 2px; }
+
+/* ---------- shortcut tiles (Home and the Tools menu) ---------- */
+#dash .dh-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; }
+#dash .dh-tile { position: relative; text-align: left; display: flex; flex-direction: column; gap: 10px; min-height: 112px; padding: 14px; border-radius: 20px; border: 1px solid var(--line2); background: var(--s1); color: var(--t); cursor: pointer; font-family: inherit; transition: transform .15s, border-color .15s; }
+#dash .dh-tile:active { transform: scale(.98); }
+#dash .dh-tile:hover { border-color: rgb(var(--c) / .5); }
+#dash .dh-tile b { display: block; font-size: 15px; }
+#dash .dh-tile small { display: block; color: var(--m); font-size: 12.5px; line-height: 1.35; margin-top: -6px; }
+#dash .dh-tile .dh-go { position: absolute; top: 14px; right: 12px; width: 16px; height: 16px; color: var(--d); }
+#dash .dh-tile[disabled] { opacity: .5; cursor: default; }
+#dash .dh-empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 28px 18px; border: 1px solid var(--line2); border-radius: 20px; background: var(--s1); }
+#dash .dh-empty h3 { color: var(--t); font-size: 16px; margin: 0; }
+#dash .dh-empty p { color: var(--m); font-size: 13.5px; max-width: 320px; margin: 0; }
+#dash .dh-empty .dh-tilei { width: 52px; height: 52px; }
+#dash .dh-empty .dh-btns { justify-content: center; }
+
+/* ---------- groups, owner settings and the save bar ---------- */
+#dash .dh-gitem { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 14px; margin-top: 8px; border: 1px solid var(--line2); border-radius: 18px; background: var(--s1); color: var(--t); font-size: 15px; font-family: inherit; text-align: left; cursor: pointer; }
+#dash .dh-gitem:hover, #dash .dh-gitem:focus-visible { border-color: rgb(var(--cyan) / .6); outline: none; }
+#dash .dh-gname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#dash .dh-gsize { font-size: 12.5px; color: var(--m); flex: 0 0 auto; }
+#dash .dh-groupwrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+#dash .dh-side { display: flex; gap: 4px; overflow-x: auto; margin: 0; padding: 4px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); scrollbar-width: none; }
+#dash .dh-side::-webkit-scrollbar { display: none; }
+#dash .dh-sidebtn { flex: 0 0 auto; height: 38px; padding: 0 14px; border-radius: 10px; border: 0; background: transparent; color: var(--m); font-size: 14px; cursor: pointer; font-family: inherit; }
+#dash .dh-sidebtn[aria-selected="true"] { background: var(--s1); color: var(--t); font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--sc) / .6) inset; }
+#dash .dh-main { margin: 0; }
+#dash .dh-h3 { color: var(--t); font-size: 14px; font-weight: 600; margin: 18px 0 4px; }
+#dash .dh-pv { margin-top: 10px; border-left: 3px solid rgb(var(--acc) / .6); background: var(--s2); border-radius: 12px; padding: 8px 12px; }
+#dash .dh-pv span { font-size: 11.5px; color: var(--d); }
+#dash .dh-pv p { white-space: pre-wrap; color: var(--t); margin: 2px 0 0; overflow-wrap: anywhere; }
+#dash .dh-bar { position: sticky; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 35; display: none; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border: 1px solid rgb(var(--acc) / .55); background: var(--s2); border-radius: 18px; padding: 10px 10px 10px 14px; margin-top: 12px; box-shadow: 0 14px 40px -12px rgb(0 0 0 / .55); }
+#dash .dh-bar.show { display: flex; }
+#dash .dh-bar span { font-size: 13.5px; color: var(--t); }
+#dash .dh-bar .dh-btns { margin: 0; }
+#dash .dh-bar .dh-btn { min-height: 40px; }
+#dash .dh-keyrow { border-top: 1px solid var(--line); padding: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+#dash .dh-keyrow b { display: block; color: var(--t); font-size: 14px; }
+#dash .dh-keyrow small { display: block; color: var(--m); font-size: 12.5px; overflow-wrap: anywhere; }
+#dash .dh-code { display: block; padding: 8px 10px; border-radius: 12px; background: var(--s2); color: var(--t); font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+#dash .dh-list li.dh-risk-low, #dash .dh-list li.dh-risk-medium, #dash .dh-list li.dh-risk-high { justify-content: flex-start; border-left: 3px solid rgb(var(--ok)); padding-left: 10px; }
+#dash .dh-list li.dh-risk-medium { border-left-color: rgb(var(--warn)); }
+#dash .dh-list li.dh-risk-high { border-left-color: rgb(var(--bad)); }
+
+/* action results: a pop-up under the header, always on screen */
+.dh-toast { --c: var(--acc); position: fixed; z-index: 80; left: 50%; top: calc(66px + env(safe-area-inset-top)); width: min(92vw, 440px); display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px; border-radius: 16px; background: var(--s2); color: var(--t); border: 1px solid rgb(var(--c) / .6); box-shadow: 0 14px 40px -12px rgb(0 0 0 / .55); font-size: 14px; line-height: 1.45; cursor: pointer; transform: translateX(-50%); }
+.dh-toast.ok { --c: var(--ok); } .dh-toast.bad { --c: var(--bad); }
+.dh-toast .dh-tdot { flex: 0 0 10px; width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: rgb(var(--c)); }
+.dh-toast span { min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) { .dh-toast { animation: dhToast .22s ease both; } }
+@keyframes dhToast { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translateX(-50%); } }
+#dash .dh-panel .dh-msg { margin: 14px 0 0; }
+#dash .dh-panel .dh-msg:not(.err) { background: rgb(var(--acc) / .1); border-color: rgb(var(--acc) / .4); color: var(--t); }
+
+/* the bot chooser sheet */
+.dh-sheetbg { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .55); }
+.dh-sheet { width: 100%; max-width: 430px; padding: 18px 18px calc(22px + env(safe-area-inset-bottom)); background: var(--s1); border: 1px solid var(--line2); border-radius: 26px 26px 0 0; }
+.dh-sheet h2 { color: var(--t); font-size: 18px; margin: 0 0 12px; }
+.dh-sheet .dh-btn { width: 100%; min-height: 44px; margin-top: 10px; border-radius: 14px; border: 1px solid var(--line2); background: var(--s2); color: var(--t); font-size: 14.5px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.dh-grab { width: 40px; height: 4px; border-radius: 4px; background: var(--line2); margin: 0 auto 14px; }
+.dh-sheetlist { display: grid; gap: 8px; }
+.dh-sheetbtn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 16px; border: 1px solid var(--line2); background: var(--s2); color: var(--t); font-size: 15px; font-family: inherit; cursor: pointer; text-align: left; }
+.dh-sheetbtn.on { border-color: rgb(var(--acc) / .7); box-shadow: 0 0 0 3px rgb(var(--acc) / .15); }
+.dh-sheetbtn small { color: var(--m); font-size: 12.5px; }
+.dh-sheetbtn .dh-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--d); flex: 0 0 9px; }
+.dh-sheetbtn .dh-dot.on { background: rgb(var(--ok)); }
+.dh-grow { flex: 1; min-width: 0; }
+
+/* ---------- Home (v4.1.0): the greeting and four boxes sit on top of the 3D bot ---------- */
+body.dhpage.dh-home .ph { display: none; }
+body.dhpage.dh-home .dh-col { padding-top: 0; }
+body.dhpage.dh-home .sec { margin-top: 0; }
+#dash .dh-hero { position: relative; isolation: isolate; padding-top: 22px; margin-bottom: 6px; }
+#dash .dh-scene { position: absolute; z-index: -1; top: 0; left: calc(-1 * var(--px)); right: calc(-1 * var(--px)); height: 300px; overflow: hidden; pointer-events: none; }
+#dash .dh-3d { display: block; width: 100%; height: 100%; }
+#dash .dh-authhero { text-align: center; padding-top: 6px; }
+#dash .dh-scene2 { height: 230px; margin: 0 calc(-1 * var(--px)); pointer-events: none; }
+#dash .dh-authhero h1 { margin: 0; font-size: 28px; color: var(--t); }
+#dash .dh-authhero p { margin: 4px 0 18px; color: var(--m); font-size: 14.5px; }
+#dash .dh-auth { max-width: 460px; margin: 0 auto; }
+#dash .dh-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 16px; background: var(--s1); border: 1px solid var(--line2); }
+#dash .dh-tab { height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--m); font-family: inherit; font-size: 14.5px; cursor: pointer; }
+#dash .dh-tab[aria-selected="true"] { background: var(--btn); color: #fff; font-weight: 600; }
+#dash .dh-panel { margin-top: 14px; }
+#dash .dh-panel[hidden] { display: none; }
+#dash .dh-code6 { text-align: center; letter-spacing: .5em; font-size: 20px; font-family: var(--mono); }
+#dash .dh-after { text-align: center; font-size: 13px; color: var(--m); margin: 22px 0 0; }
+#dash .dh-after a { color: rgb(var(--acc)); font-weight: 600; text-decoration: none; }
+#dash .dh-hi { display: flex; align-items: flex-start; gap: 10px; min-height: 156px; }
+#dash .dh-hi h1 { margin: 0; max-width: 58%; color: var(--t); line-height: 1.2; overflow-wrap: anywhere; }
+#dash .dh-hi h1 small { display: block; font-size: 15px; font-weight: 500; color: var(--b); }
+#dash .dh-hi h1 span { display: block; font-size: 30px; font-weight: 700; margin-top: 4px; }
+#dash .dh-live { margin: 6px 0 0; max-width: 55%; font-size: 13px; color: var(--m); }
+#dash .dh-live.on { color: rgb(var(--ok)); }
+#dash .dh-link { padding: 8px 0; border: 0; background: none; color: rgb(var(--acc)); font-family: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+#dash .dh-hero > .dh-chip { margin: 0 0 10px; }
+#dash .dh-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#dash .dh-stat { min-width: 0; padding: 13px; border-radius: 18px; border: 1px solid var(--line2); background: rgb(var(--bgc) / .76); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+#dash .dh-stat svg { display: block; width: 21px; height: 21px; margin-bottom: 8px; color: rgb(var(--c)); }
+#dash .dh-stat span { display: block; font-size: 12px; color: var(--m); }
+#dash .dh-stat b { display: block; font-size: 19px; color: var(--t); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dash .dh-manage { display: flex; gap: 8px; margin-top: 12px; }
+#dash .dh-manage .dh-btn { flex: 1; }
+#dash .dh-manage .dh-more { flex: 0 0 52px; padding: 0; font-size: 20px; }
+#dash .dh-logs .dh-card { padding-top: 6px; padding-bottom: 6px; }
+#dash .dh-logs .dh-card p { padding: 8px 0; margin: 0; }
+#dash .dh-logs em { margin-left: 8px; font-style: normal; font-size: 12px; color: rgb(var(--ok)); }
+#dash .dh-logs em.wait { color: rgb(var(--warn)); }
+#dash .dh-logs em.bad { color: rgb(var(--bad)); }
+.dh-sheet .dh-btn.bad { background: rgb(var(--bad) / .1); border-color: rgb(var(--bad) / .45); color: rgb(var(--bad)); }
+
+/* ---------- computers: the bottom bar becomes a side menu ---------- */
+@media (min-width: 960px) {
+  #dash .dh-app { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 32px; padding-bottom: 40px; align-items: start; }
+  #dash .dh-nav { position: sticky; top: 92px; left: auto; right: auto; bottom: auto; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 8px; border: 1px solid var(--line2); border-radius: 20px; background: var(--s1); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #dash .dh-navbtn { flex: none; max-width: none; flex-direction: row; gap: 12px; padding: 0 14px; height: 46px; font-size: 14.5px; border-radius: 14px; }
+  #dash .dh-navbtn:hover { background: var(--s2); }
+  #dash .dh-navbtn[aria-current="page"] { background: rgb(var(--c) / .12); }
+  #dash .dh-navbtn[aria-current="page"]::before { display: none; }
+  #dash .dh-navbtn svg { width: 20px; height: 20px; }
+  #dash .dh-bar { bottom: 12px; }
+  #dash .dh-scene { left: 0; right: 0; border-radius: 24px; }
+  #dash .dh-hi, #dash .dh-hero > .dh-chip { padding-left: 20px; padding-right: 20px; }
+  #dash .dh-hero > .dh-chip { margin-left: 20px; padding: 0 12px; }
+  #dash .dh-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #dash .dh-tiles { grid-template-columns: repeat(3, 1fr); }
+  #dash .dh-tiles.four { grid-template-columns: repeat(4, 1fr); }
+  #dash .dh-groupwrap { grid-template-columns: 220px minmax(0, 1fr); }
+  #dash .dh-side { flex-direction: column; overflow: visible; }
+  #dash .dh-sidebtn { text-align: left; height: 42px; }
+}
+@media (min-width: 720px) and (max-width: 959px) {
+  #dash .dh-groupwrap { grid-template-columns: 200px minmax(0, 1fr); }
+  #dash .dh-side { flex-direction: column; overflow: visible; }
+  #dash .dh-sidebtn { text-align: left; height: 42px; }
+  #dash .dh-tiles { grid-template-columns: repeat(3, 1fr); }
+  #dash .dh-tiles.four { grid-template-columns: repeat(4, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #dash .dh-content.dh-fresh > * { animation: dhUp .26s ease both; }
+  #dash .dh-dot.on { animation: dhPulse 2.4s ease-in-out infinite; }
+  .dh-sheet { animation: dhSheet .26s cubic-bezier(.2, .8, .2, 1) both; }
+}
+@keyframes dhUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes dhPulse { 0%, 100% { box-shadow: 0 0 0 3px rgb(var(--ok) / .2); } 50% { box-shadow: 0 0 0 6px rgb(var(--ok) / .08); } }
+@keyframes dhSheet { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
