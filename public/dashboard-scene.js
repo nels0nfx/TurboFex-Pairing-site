@@ -128,16 +128,22 @@ void main(){
     return s;
   }
   function paint(s, ms) {
-    var cv = s.cv, gl = s.gl, k = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
+    var cv = s.cv, gl = s.gl, k = 0.7, w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
     if (!w || !h) return;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(16384);
     gl.uniform2f(s.R, w, h); gl.uniform1f(s.T, still ? (s.kind === 'auth' ? 3 : 1) : ms / 1000);
     gl.drawArrays(4, 0, 3);
   }
+  var scrolledAt = 0; window.addEventListener('scroll', function () { scrolledAt = Date.now(); }, { passive: true });
   function frame(s, ms) {
     if (s.dead || !s.seen || document.hidden || !s.cv.isConnected) { s.running = false; return; }
-    if (ms - s.last >= 32) { s.last = ms; paint(s, ms); }
+    if (Date.now() - scrolledAt < 180) { requestAnimationFrame(function (t) { frame(s, t); }); return; }   // keep scrolling smooth: no drawing while the page moves
+    if (ms - s.last >= 50) {
+      var gap = ms - s.last; s.last = ms; paint(s, ms);
+      if (gap > 110 && gap < 1500) s.slow = (s.slow || 0) + 1; else s.slow = 0;   // too slow for this phone: stop the movement, keep one still picture
+      if (s.slow > 10) { still = true; s.slow = 0; paint(s, ms); s.running = false; return; }
+    }
     if (still) { s.running = false; return; }
     requestAnimationFrame(function (t) { frame(s, t); });
   }

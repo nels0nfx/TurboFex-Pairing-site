@@ -1,4 +1,5 @@
 CHANGED IN THE NEXT VERSION
+- FIXED (pairsite v4.2.4): the dashboard was slow on phones because the 3D picture was drawn too sharply and too often. It now draws lighter, pauses while you scroll, and turns into a still picture on a phone that cannot keep up.
 - FIXED (pairsite v4.2.3): on the Deploy page, result messages (Checking, Downloaded, wrong session ID, too many checks) sat flat under a button in small text. They now show in a clear box (green, red or purple) with space around it, and the page scrolls so you can see a new message.
 - FIXED (pairsite v4.2.2): messages after an action (Saved, Check for updates, Could not send, and so on) could appear far up the page where you could not see them. They now pop up just under the top bar, in green, red or neutral, and go away by themselves (tap one to close it).
 - FIXED (pairsite v4.2.2): on the sign-in page the "code is on its way" message touched the Send my code button and looked flat. It now has proper spacing and colour.
