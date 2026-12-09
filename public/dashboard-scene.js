@@ -1,12 +1,13 @@
-/* Dashboard Home picture (v4.1.0): a small 3D bot drawn live by the phone's graphics chip. No library and no picture files.
-   One canvas is made once and moved into each newly drawn Home. It stops when it is off screen or the page is hidden, runs at
-   30 pictures a second to save battery, stays still with Reduce Motion, and if 3D is not available the soft background stays. */
+/* Dashboard 3D pictures (v4.2.0): drawn live by the phone's graphics chip. No library and no picture files.
+   Only the objects are drawn: the background is clear, so the page colour (dark or light) shows through.
+   'home' = the bot, 'auth' = the phone, padlock and key on the sign-in page. One canvas per picture is made once and moved into each
+   newly drawn page. It stops when off screen or when the page is hidden, runs at 30 pictures a second to save battery,
+   stays still with Reduce Motion, and if 3D is not available nothing is shown. */
 (function () {
   'use strict';
-  var cv = null, gl = null, R, T, L, running = false, seen = true, last = 0, dead = false;
   var still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   var vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
-  var fs=`precision highp float;uniform vec2 R;uniform float T,L;
+  var SRC = { home: `precision highp float;uniform vec2 R;uniform float T,L;
 float sm(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
 float box(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
 float ell(vec3 p,vec3 r){float a=length(p/r),b=length(p/(r*r));return a*(a-1.)/b;}
@@ -49,7 +50,7 @@ vec3 bg(vec2 uv){
 void main(){
  vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
  uv.x-=(R.x/R.y-1.133)*.4;
- vec3 ro=vec3(0.,0.,6.),rd=normalize(vec3(uv,-1.8)),col=bg(uv);
+ vec3 ro=vec3(0.,0.,6.),rd=normalize(vec3(uv,-1.8)),col=vec3(0.);float al=0.;
  float t=3.5;
  if(uv.y>-.14&&uv.x>-.16)for(int i=0;i<90;i++){vec3 p=ro+rd*t;vec2 h=map(p);
   if(h.x<.0012){vec3 n=nor(p),v=-rd,l=normalize(vec3(-.5,.8,.7));float m=h.y;
@@ -61,49 +62,92 @@ void main(){
    col=a*(.2+.75*dif+.18*max(n.y,0.))*ao+spec*.7+env*(m>2.5&&m<3.5?.28:.07)+fr*vec3(.45,.35,1.)*.8;
    col+=a*max(dot(n,normalize(vec3(.8,-.1,-.4))),0.)*vec3(.3,.7,1.)*.35;
    if(m>3.5&&m<5.5)col=a*(.95+.3*dif)+spec;
-   break;}
+   al=1.;break;}
   t+=h.x*.85;if(t>9.)break;}
- gl_FragColor=vec4(col,1.);}`;
-  function setup() {
-    function sh(t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }
-    var pr = gl.createProgram(); gl.attachShader(pr, sh(35633, vs)); gl.attachShader(pr, sh(35632, fs)); gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return false;
+ gl_FragColor=vec4(col*al,al);}`, auth: `precision highp float;uniform vec2 R;uniform float T;
+float box(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
+float cap(vec3 p,vec3 a,vec3 b,float r){vec3 u=p-a,v=b-a;return length(u-v*clamp(dot(u,v)/dot(v,v),0.,1.))-r;}
+float tor(vec3 p,float a,float b){return length(vec2(length(p.xy)-a,p.z))-b;}
+vec2 U(vec2 a,float d,float m){return d<a.x?vec2(d,m):a;}
+mat2 rot(float a){return mat2(cos(a),-sin(a),sin(a),cos(a));}
+vec2 map(vec3 w){
+ vec3 p=w-vec3(-.28,.04*sin(T*1.3),0.);p.xz*=rot(.42+.14*sin(T*.6));p.xy*=rot(-.1);
+ vec2 d=vec2(box(p,vec3(.52,.98,.09),.09),1.);
+ d=U(d,box(p-vec3(0.,0.,.075),vec3(.46,.91,.025),.02),2.);
+ d=U(d,box(p-vec3(0.,.8,.103),vec3(.13,.028,.012),.012),3.);
+ float on=mod(floor(T*2.2),8.);
+ for(int i=0;i<6;i++){float f=float(i);
+  d=U(d,length(p-vec3(-.3+f*.12,.42,.11))-.038,f<on?4.:5.);}
+ d=U(d,box(p-vec3(0.,-.66,.105),vec3(.32,.09,.022),.022),6.);
+ vec3 l=w-vec3(.42,-.34+.07*sin(T*1.6+1.),.62);l.xz*=rot(-.3+.2*sin(T*.8));
+ d=U(d,box(l,vec3(.36,.29,.15),.11),7.);
+ vec3 s=l-vec3(0.,.4,0.);
+ float sh=max(tor(s,.21,.062),-s.y);
+ sh=min(sh,min(cap(s,vec3(-.21,0.,0.),vec3(-.21,-.14,0.),.062),cap(s,vec3(.21,0.,0.),vec3(.21,-.14,0.),.062)));
+ d=U(d,sh,1.);
+ d=U(d,min(length(l-vec3(0.,.04,.15))-.075,cap(l,vec3(0.,.03,.15),vec3(0.,-.12,.15),.035)),3.);
+ vec3 k=w-vec3(.82,.66+.1*sin(T*1.1),-.1);k.xy*=rot(.7+.15*sin(T*.9));k.xz*=rot(T*.9);
+ float key=min(tor(k-vec3(-.24,0.,0.),.14,.05),cap(k,vec3(-.1,0.,0.),vec3(.36,0.,0.),.05));
+ key=min(key,min(cap(k,vec3(.24,0.,0.),vec3(.24,-.13,0.),.04),cap(k,vec3(.35,0.,0.),vec3(.35,-.16,0.),.04)));
+ d=U(d,key,8.);
+ return d;}
+vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
+void main(){
+ vec2 uv=(gl_FragCoord.xy-.5*R)/R.y;
+ vec3 col=vec3(0.);float al=0.;
+ vec3 ro=vec3(0.,0.,5.),rd=normalize(vec3(uv,-1.9));float t=3.;
+ for(int i=0;i<96;i++){vec3 p=ro+rd*t;vec2 h=map(p);
+  if(h.x<.0012){vec3 n=nor(p),v=-rd,l=normalize(vec3(-.5,.75,.75));float m=h.y;
+   vec3 a=m<1.5?vec3(.78,.8,.88):m<2.5?vec3(.03,.035,.1):m<3.5?vec3(.02,.02,.05):m<4.5?vec3(.2,.9,1.):m<5.5?vec3(.14,.15,.3):m<6.5?vec3(.42,.34,.92):m<7.5?vec3(.40,.30,.92):vec3(1.,.4,.68);
+   float dif=max(dot(n,l),0.),ao=clamp(map(p+n*.12).x/.12,0.,1.)*.55+.45,sp=pow(max(dot(n,normalize(l+v)),0.),60.);
+   vec3 rf=reflect(rd,n),env=mix(vec3(.03,.04,.1),vec3(.6,.65,.9),smoothstep(-.2,.9,rf.y));
+   float gloss=(m>1.5&&m<2.5)?.16:(m>7.5?.3:.09);
+   col=a*(.22+.75*dif+.16*max(n.y,0.))*ao+sp*.75+env*gloss+pow(1.-max(dot(n,v),0.),3.)*vec3(.2,.55,.9)*.7;
+   if(m>3.5&&m<4.5)col=a+sp;
+   al=1.;break;}
+  t+=h.x*.8;if(t>8.)break;}
+ gl_FragColor=vec4(col*al,al);}` };
+  var S = {};
+  function init(kind) {
+    var s = { cv: document.createElement('canvas'), running: false, seen: true, last: 0, dead: false, kind: kind };
+    s.cv.className = 'dh-3d';
+    var gl = s.gl = s.cv.getContext('webgl', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'low-power' });
+    if (!gl) { s.dead = true; return s; }
+    function sh(t, src) { var o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; }
+    var pr = gl.createProgram(); gl.attachShader(pr, sh(35633, vs)); gl.attachShader(pr, sh(35632, 'precision highp float;' + SRC[kind].replace(/^precision highp float;/, '')));
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { s.dead = true; return s; }
     gl.useProgram(pr);
     gl.bindBuffer(34962, gl.createBuffer()); gl.bufferData(34962, new Float32Array([-1, -1, 3, -1, -1, 3]), 35044);
     var a = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, 5126, false, 0, 0);
-    R = gl.getUniformLocation(pr, 'R'); T = gl.getUniformLocation(pr, 'T'); L = gl.getUniformLocation(pr, 'L');
-    return true;
+    s.R = gl.getUniformLocation(pr, 'R'); s.T = gl.getUniformLocation(pr, 'T');
+    s.cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); s.dead = true; if (s.cv.parentNode) s.cv.parentNode.removeChild(s.cv); });
+    if (window.IntersectionObserver) new IntersectionObserver(function (es) { s.seen = es[es.length - 1].isIntersecting; if (s.seen) wake(s); }).observe(s.cv);
+    document.addEventListener('visibilitychange', function () { wake(s); });
+    window.addEventListener('resize', function () { wake(s); });
+    return s;
   }
-  function paint(ms) {
-    var k = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
+  function paint(s, ms) {
+    var cv = s.cv, gl = s.gl, k = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(cv.clientWidth * k), h = Math.round(cv.clientHeight * k);
     if (!w || !h) return;
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    gl.viewport(0, 0, w, h);
-    gl.uniform2f(R, w, h); gl.uniform1f(T, still ? 1 : ms / 1000);
-    gl.uniform1f(L, document.documentElement.getAttribute('data-theme') === 'light' ? 1 : 0);
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(16384);
+    gl.uniform2f(s.R, w, h); gl.uniform1f(s.T, still ? (s.kind === 'auth' ? 3 : 1) : ms / 1000);
     gl.drawArrays(4, 0, 3);
   }
-  function frame(ms) {
-    if (dead || !seen || document.hidden || !cv.isConnected) { running = false; return; }
-    if (ms - last >= 32) { last = ms; paint(ms); }
-    if (still) { running = false; return; }
-    requestAnimationFrame(frame);
+  function frame(s, ms) {
+    if (s.dead || !s.seen || document.hidden || !s.cv.isConnected) { s.running = false; return; }
+    if (ms - s.last >= 32) { s.last = ms; paint(s, ms); }
+    if (still) { s.running = false; return; }
+    requestAnimationFrame(function (t) { frame(s, t); });
   }
-  function wake() { if (cv && !running && !dead) { running = true; last = -100; requestAnimationFrame(frame); } }
-  function make() {
-    cv = document.createElement('canvas'); cv.className = 'dh-bot3d';
-    gl = cv.getContext('webgl', { antialias: false, powerPreference: 'low-power' });
-    if (!gl || !setup()) { dead = true; return; }
-    cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); dead = true; if (cv.parentNode) cv.parentNode.removeChild(cv); cv = null; });
-    if (window.IntersectionObserver) new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; if (seen) wake(); }).observe(cv);
-    document.addEventListener('visibilitychange', wake);
-    window.addEventListener('tfx-theme', wake); window.addEventListener('resize', wake);
-  }
+  function wake(s) { if (s && !s.running && !s.dead) { s.running = true; s.last = -100; requestAnimationFrame(function (t) { frame(s, t); }); } }
   window.TFBot = {
-    mount: function (holder) {
-      if (!cv) { if (dead) return; make(); }
-      if (dead) return;
-      holder.appendChild(cv); wake();
+    mount: function (holder, kind) {
+      kind = kind === 'auth' ? 'auth' : 'home';
+      var s = S[kind] || (S[kind] = init(kind));
+      if (s.dead) return;
+      holder.appendChild(s.cv); wake(s);
     }
   };
 })();

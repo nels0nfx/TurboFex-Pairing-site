@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-09 (pair site v4.1.0; new dashboard Home approved)
+Last updated: 2026-12-09 (pair site v4.2.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -91,6 +91,9 @@ cd ~/TurboFex-Pairing-site && rm -rf ~/tfx-tmp && mkdir ~/tfx-tmp && unzip -o ~/
 - SUPERSEDED 2026-11-23: any full-screen loading screen (start-up logo screen, page-load screen) is removed; only local loaders remain.
 - SUPERSEDED 2026-11-23: the 0.18 s colour fade on theme switch (it made parts flash light); the switch is instant.
 - SUPERSEDED 2026-12-04: the first dashboard menu item "Bots" is called "Home".
+
+## v4.2.0 - Dashboard 3D pictures
+- Owner said (2026-12-09): no blue background behind the 3D pictures (it hurt the illustration and light mode); the sign-in page needs its OWN 3D picture (phone, padlock, key), not the Home bot. `dashboard-scene.js` draws only the objects on a clear canvas (two scenes: home, auth). Sign-in is tabs: number or link.
 
 ## v4.1.0 - Dashboard Home
 - Owner approved (2026-12-09): greeting + his name, one large animated 3D illustration in the BACKGROUND with the four boxes sitting on top, 2x2 boxes, logs below, no quick actions. He rejected small pictures inside the boxes and flat drawings: illustrations should be sharp, 3D, animated and look real.

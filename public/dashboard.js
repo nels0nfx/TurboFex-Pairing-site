@@ -115,7 +115,12 @@
   }
   function show() {
     var nodes = [].slice.call(arguments);
-    if (!(data && data.signedIn)) { document.body.classList.remove('dh-home'); app = null; box.textContent = ''; nodes.forEach(function (n) { if (n) box.appendChild(n); }); return; }
+    if (!(data && data.signedIn)) {
+      app = null; box.textContent = ''; nodes.forEach(function (n) { if (n) box.appendChild(n); });
+      var auth = !!box.querySelector('.dh-authhero'); document.body.classList.toggle('dh-home', auth);
+      var sc = box.querySelector('[data-scene=auth]'); if (sc && window.TFBot) TFBot.mount(sc, 'auth');
+      return;
+    }
     if (!app || app.parentNode !== box) buildApp();
     paintShell();
     document.body.classList.toggle('dh-home', nodes.some(function (n) { return n && n.className === 'dh-hero'; }));
@@ -125,7 +130,7 @@
     pageKey = key; content.className = 'dh-content' + (fresh ? ' dh-fresh' : '');   // the slide-in is only for a newly opened page
     content.textContent = ''; next.forEach(function (n) { content.appendChild(n); });
     var side2 = content.querySelector('.dh-side'); if (side2 && !fresh) side2.scrollLeft = x;   // keep the swiped row where you left it
-    var scene = content.querySelector('.dh-scene'); if (scene && window.TFBot) TFBot.mount(scene);
+    var scene = content.querySelector('.dh-scene'); if (scene && window.TFBot) TFBot.mount(scene, 'home');
   }
   // a bottom sheet to choose the bot (only when there is more than one)
   var sheetEl = null;
@@ -162,9 +167,10 @@
     head('Dashboard', 'The dashboard is not open yet.');
     show(el('div', { class: 'dh-card' }, el('h2', { text: 'Not open yet' }), el('p', { text: 'The dashboard needs saved storage on this site, and the site owner has not switched it on yet. Please check again later.' })));
   }
-  function numberCard() {
+  // ---------- sign-in (v4.2.0): a 3D picture, then one choice: your number or a link ----------
+  function numberPanel() {
     var num = el('input', { class: 'dh-input', type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '+234 801 234 5678', 'aria-label': 'Your WhatsApp number' });
-    var code = el('input', { class: 'dh-input', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '6-digit code', 'aria-label': 'Your code' });
+    var code = el('input', { class: 'dh-input dh-code6', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', placeholder: '000000', 'aria-label': 'Your 6-digit code' });
     var out = el('div'), step2 = el('div', { class: 'dh-step2' });
     var send = el('button', { class: 'dh-btn main', type: 'button', text: 'Send my code' });
     var go = el('button', { class: 'dh-btn main', type: 'button', text: 'Sign in' });
@@ -189,27 +195,29 @@
         load();
       }).catch(function () { go.disabled = false; say('Could not reach the site. Try again.', true); });
     });
-    step2.appendChild(code); step2.appendChild(el('div', { class: 'dh-btns' }, go));
-    return el('div', { class: 'dh-card' }, el('h2', { text: 'Or sign in with your number' }),
-      el('p', { text: 'Your bot sends a code to your own WhatsApp chat. Use the number the bot runs on.' }),
-      el('div', { class: 'dh-field' }, num), el('div', { class: 'dh-btns' }, send), out, step2);
+    step2.appendChild(el('div', { class: 'dh-field' }, code)); step2.appendChild(el('div', { class: 'dh-btns' }, go));
+    return el('div', null, el('p', { class: 'dh-small', text: 'Your bot sends a code to your own WhatsApp chat. Use the number the bot runs on.' }), el('div', { class: 'dh-field' }, num), el('div', { class: 'dh-btns' }, send), out, step2);
+  }
+  function linkPanel() {
+    return el('div', null,
+      el('ol', { class: 'dh-steps' },
+        el('li', null, el('span', null, 'Open the chat with your own bot in WhatsApp (the number you linked).')),
+        el('li', null, el('span', null, 'Send ', el('code', { text: '.dashboard' }), ' (use your own prefix if it is not a dot).')),
+        el('li', null, el('span', null, 'Tap the link the bot sends back. It works once and for 5 minutes.'))),
+      el('p', { class: 'dh-small', text: 'No link? Your bot may be older than this feature, or not linked on this site. Link your number once more and update the bot.' }));
   }
   function viewSignedOut(problem) {
-    head('Your dashboard', 'Sign in with your WhatsApp number to see your bots.');
-    show(
+    head('Welcome back', 'Sign in to your bot');
+    var p1 = el('div', { class: 'dh-panel' }, numberPanel()), p2 = el('div', { class: 'dh-panel', hidden: 'hidden' }, linkPanel());
+    var t1 = el('button', { class: 'dh-tab', type: 'button', role: 'tab', 'aria-selected': 'true', text: 'With my number' });
+    var t2 = el('button', { class: 'dh-tab', type: 'button', role: 'tab', 'aria-selected': 'false', text: 'With a link' });
+    function pick(n) { t1.setAttribute('aria-selected', String(n === 1)); t2.setAttribute('aria-selected', String(n === 2)); p1.hidden = n !== 1; p2.hidden = n !== 2; }
+    t1.addEventListener('click', function () { pick(1); }); t2.addEventListener('click', function () { pick(2); });
+    show(el('div', { class: 'dh-auth' },
+      el('div', { class: 'dh-authhero' }, el('div', { class: 'dh-scene2', 'data-scene': 'auth', 'aria-hidden': 'true' }), el('h1', { text: 'Welcome back' }), el('p', { text: 'Sign in to your bot' })),
       problem ? msg(problem, true) : null,
-      el('div', { class: 'dh-card' },
-        el('h2', { text: 'Get your sign-in link' }),
-        el('ol', { class: 'dh-steps' },
-          el('li', null, el('span', null, 'Open the chat with your own bot in WhatsApp (the number you linked).')),
-          el('li', null, el('span', null, 'Send ', el('code', { text: '.dashboard' }), ' (use your own prefix if it is not a dot).')),
-          el('li', null, el('span', null, 'Tap the link the bot sends back. It works once and for 5 minutes.'))
-        ),
-        el('p', { text: 'No link? Your bot may be older than this feature, or not linked on this site. Link your number once more and update the bot.' }),
-        el('div', { class: 'dh-btns' }, el('a', { class: 'dh-btn main dh-a', href: '/pair', text: 'Link your number' }), el('a', { class: 'dh-btn dh-a', href: '/deploy', text: 'Deploy a bot' }))
-      ),
-      numberCard()
-    );
+      el('div', { class: 'dh-tabs', role: 'tablist' }, t1, t2), p1, p2,
+      el('p', { class: 'dh-after' }, 'No bot yet? ', el('a', { href: '/pair', text: 'Link your number' }), ' or ', el('a', { href: '/deploy', text: 'Deploy a bot' }))));
   }
   // ---------- Home (v4.1.0): a greeting over the 3D bot, four boxes, then the logs ----------
   function greeting() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }

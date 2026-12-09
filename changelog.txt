@@ -1,4 +1,6 @@
 CHANGED IN THE NEXT VERSION
+- CHANGED (pairsite v4.2.0): the blue background behind the 3D bot on the dashboard Home is gone. Only the bot is drawn, so the page colour shows in dark and in light.
+- NEW (pairsite v4.2.0): the dashboard sign-in page has a new look: a 3D phone, padlock and key, then one choice, "With my number" or "With a link". The code box appears after you tap Send my code. Sign-in works the same as before.
 - NEW (pairsite v4.1.0): the dashboard Home has a new look: a greeting with your name over an animated 3D bot, four boxes (version, running for, mode, runs on), a Manage bot button and your latest logs. Dark and light.
 - NEW (pairsite v4.1.0): "Your name" in Account. It is used for the greeting only; leave it empty to remove it.
 - CHANGED (pairsite v4.1.0): Unlink moved into the three-dot button beside Manage bot.
