@@ -14,7 +14,7 @@
       return api('/api/dash/plugins/' + st.botId).then(function (r) {
         if (!st) return;
         if (r.status === 401) return c.signedOut();
-        if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
+        if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
         var changed = !st.snap || sig(r.json) !== st.sig; st.snap = r.json; st.sig = sig(r.json);
         if (changed) c.redraw();
       }).catch(function () {});
@@ -32,15 +32,15 @@
     function act(body, ok) {
       body.botId = st.botId;
       return api('/api/dash/plugins-do', body).then(function (r) {
-        st.note = r.ok ? c.msg(ok || 'Sent. The bot is doing it…') : c.msg((r.json && r.json.error) || 'Could not do that.', true);
+        st.note = r.ok ? c.note(ok || 'Sent. The bot is doing it…') : c.note((r.json && r.json.error) || 'Could not do that.', true);
         c.redraw(); st.asked = 0; if (r.ok) { ask(); setTimeout(load, 800); setTimeout(load, 2500); }
-      }).catch(function () { st.note = c.msg('Could not reach the site. Try again.', true); c.redraw(); });
+      }).catch(function () { st.note = c.note('Could not reach the site. Try again.', true); c.redraw(); });
     }
     function searchStore() {
       api('/api/dash/plugins', { botId: st.botId, action: 'store', q: st.q || '' }).then(function (r) {
-        st.note = r.ok ? c.msg('Asking the store…') : c.msg((r.json && r.json.error) || 'Could not do that.', true); c.redraw();
+        st.note = r.ok ? c.note('Asking the store…') : c.note((r.json && r.json.error) || 'Could not do that.', true); c.redraw();
         if (r.ok) { setTimeout(load, 900); setTimeout(load, 2500); setTimeout(load, 5000); }
-      }).catch(function () { st.note = c.msg('Could not reach the site. Try again.', true); c.redraw(); });
+      }).catch(function () { st.note = c.note('Could not reach the site. Try again.', true); c.redraw(); });
     }
     var dis = function () { return can() ? null : 'disabled'; };
 
@@ -77,7 +77,7 @@
       inp.addEventListener('input', function () { st.confirm = inp.value; });
       card.appendChild(inp);
       card.appendChild(el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', 'data-k': p.id + ' ' + p.code, text: p.update ? 'Update' : 'Install', disabled: dis(), onclick: function () {
-        if ((inp.value || '').trim() !== p.id) { st.note = c.msg('Type the plugin name (' + p.id + ') to confirm.', true); return c.redraw(); }
+        if ((inp.value || '').trim() !== p.id) { st.note = c.note('Type the plugin name (' + p.id + ') to confirm.', true); return c.redraw(); }
         act({ action: 'install', id: p.id, code: p.code, confirm: inp.value.trim() }, 'Installing…').then(function () { st.confirm = ''; });
       } })));
       return card;

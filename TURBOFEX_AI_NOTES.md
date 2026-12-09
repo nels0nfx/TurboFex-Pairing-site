@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-09 (pair site v4.2.1)
+Last updated: 2026-12-09 (pair site v4.2.2)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -91,6 +91,9 @@ cd ~/TurboFex-Pairing-site && rm -rf ~/tfx-tmp && mkdir ~/tfx-tmp && unzip -o ~/
 - SUPERSEDED 2026-11-23: any full-screen loading screen (start-up logo screen, page-load screen) is removed; only local loaders remain.
 - SUPERSEDED 2026-11-23: the 0.18 s colour fade on theme switch (it made parts flash light); the switch is instant.
 - SUPERSEDED 2026-12-04: the first dashboard menu item "Bots" is called "Home".
+
+## v4.2.2 - Messages
+- Owner dislikes messages that appear where he cannot see them (top of the page, or touching a button). Action results use `note()` in dashboard.js (a pop-up under the header, passed to the page scripts as `c.note`); `msg()` stays only for messages that describe a state (offline, update needed).
 
 ## v4.2.1 - Group section buttons
 - Owner dislikes buttons sliding edge to edge (2026-12-09). The group/Bot settings sections sit in ONE fixed box styled like the Appearance switch; the buttons may slide inside it.

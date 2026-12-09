@@ -137,6 +137,16 @@ body.dhpage main { padding-bottom: 8px; }
 #dash .dh-list li.dh-risk-medium { border-left-color: rgb(var(--warn)); }
 #dash .dh-list li.dh-risk-high { border-left-color: rgb(var(--bad)); }
 
+/* action results: a pop-up under the header, always on screen */
+.dh-toast { --c: var(--acc); position: fixed; z-index: 80; left: 50%; top: calc(66px + env(safe-area-inset-top)); width: min(92vw, 440px); display: flex; align-items: flex-start; gap: 10px; padding: 13px 14px; border-radius: 16px; background: var(--s2); color: var(--t); border: 1px solid rgb(var(--c) / .6); box-shadow: 0 14px 40px -12px rgb(0 0 0 / .55); font-size: 14px; line-height: 1.45; cursor: pointer; transform: translateX(-50%); }
+.dh-toast.ok { --c: var(--ok); } .dh-toast.bad { --c: var(--bad); }
+.dh-toast .dh-tdot { flex: 0 0 10px; width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: rgb(var(--c)); }
+.dh-toast span { min-width: 0; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) { .dh-toast { animation: dhToast .22s ease both; } }
+@keyframes dhToast { from { opacity: 0; transform: translate(-50%, -10px); } to { opacity: 1; transform: translateX(-50%); } }
+#dash .dh-panel .dh-msg { margin: 14px 0 0; }
+#dash .dh-panel .dh-msg:not(.err) { background: rgb(var(--acc) / .1); border-color: rgb(var(--acc) / .4); color: var(--t); }
+
 /* the bot chooser sheet */
 .dh-sheetbg { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .55); }
 .dh-sheet { width: 100%; max-width: 430px; padding: 18px 18px calc(22px + env(safe-area-inset-bottom)); background: var(--s1); border: 1px solid var(--line2); border-radius: 26px 26px 0 0; }

@@ -27,24 +27,24 @@
       return api(owner ? '/api/dash/owner/' + st.botId : '/api/dash/groups/' + st.botId + (st.hd ? '/' + st.hd : '')).then(function (r) {
         if (!st) return;
         if (r.status === 401) return c.signedOut();
-        if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
+        if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
         st.snap = r.json; settleSave(); c.redraw();
-      }).catch(function () { if (st) { st.note = c.msg('Could not reach the site. Retrying…', true); c.redraw(); } });
+      }).catch(function () { if (st) { st.note = c.note('Could not reach the site. Retrying…', true); c.redraw(); } });
     }
     function ask(hd) {
       if (!st) return;
       st.asking = Date.now();
       var p = owner ? api('/api/dash/owner', { botId: st.botId }) : hd ? api('/api/dash/group-get', { botId: st.botId, h: hd }) : api('/api/dash/groups', { botId: st.botId });
       return p.then(function (r) {
-        if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not ask the bot.', true); c.redraw(); }
+        if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not ask the bot.', true); c.redraw(); }
       }).catch(function () {});
     }
     function settleSave() {
       if (!st.saving) return;
       var s = st.snap.set;
       if (!s || s.id !== st.saving) return;
-      if (s.st === 'done') { st.note = c.msg('Saved. The bot has applied it.'); st.draft = {}; st.saving = null; }
-      else if (s.st === 'failed') { st.note = c.msg((s.note || 'The bot did not save it.') + ' Nothing was changed.', true); st.saving = null; }
+      if (s.st === 'done') { st.note = c.note('Saved. The bot has applied it.'); st.draft = {}; st.saving = null; }
+      else if (s.st === 'failed') { st.note = c.note((s.note || 'The bot did not save it.') + ' Nothing was changed.', true); st.saving = null; }
     }
     function open(botId) { st = { botId: botId, snap: null, hd: owner ? 'owner' : null, mod: owner ? 'status' : 'overview', draft: {}, note: c.msg(owner ? 'Asking the bot for its settings…' : 'Asking the bot for its groups…') }; c.redraw(); ask(st.hd); load(); }
     function close() { st = null; }
@@ -125,12 +125,12 @@
         var set = {}; dirtyKeys().forEach(function (k) { set[k] = st.draft[k]; });
         if (!Object.keys(set).length) return;
         var why = problem(set);
-        if (why) { st.note = c.msg(why, true); return c.redraw(); }
-        st.note = c.msg('Sent. The bot is saving it… this can take a few seconds.');
+        if (why) { st.note = c.note(why, true); return c.redraw(); }
+        st.note = c.note('Sent. The bot is saving it… this can take a few seconds.');
         api(owner ? '/api/dash/owner-set' : '/api/dash/group-set', owner ? { botId: st.botId, set: set } : { botId: st.botId, h: st.hd, set: set }).then(function (r) {
-          if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not save.', true); return c.redraw(); }
+          if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not save.', true); return c.redraw(); }
           st.saving = r.json.id; c.redraw(); load();
-        }).catch(function () { st.note = c.msg('Could not reach the site. Try again.', true); c.redraw(); });
+        }).catch(function () { st.note = c.note('Could not reach the site. Try again.', true); c.redraw(); });
       });
       var undo = el('button', { class: 'dh-btn', type: 'button', text: 'Discard', onclick: function () { st.draft = {}; st.note = null; c.redraw(); } });
       return el('div', { class: 'dh-bar' + (n ? ' show' : ''), id: 'dh-bar', role: 'region', 'aria-label': 'Unsaved changes' }, el('span', { id: 'dh-bar-t', text: n ? 'You have unsaved changes (' + n + ').' : '' }), el('div', { class: 'dh-btns' }, undo, save));

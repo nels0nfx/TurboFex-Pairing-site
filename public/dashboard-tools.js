@@ -15,7 +15,7 @@
       return api('/api/dash/tools/' + st.botId).then(function (r) {
         if (!st) return;
         if (r.status === 401) return c.signedOut();
-        if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
+        if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
         var changed = !st.snap || sig(r.json) !== st.sig; st.snap = r.json; st.sig = sig(r.json);
         if (changed) c.redraw();
       }).catch(function () {});
@@ -33,9 +33,9 @@
     function act(body, ok) {
       body.botId = st.botId;
       return api('/api/dash/tools-do', body).then(function (r) {
-        st.note = r.ok ? c.msg(ok || 'Sent. The bot is doing it…') : c.msg((r.json && r.json.error) || 'Could not do that.', true);
+        st.note = r.ok ? c.note(ok || 'Sent. The bot is doing it…') : c.note((r.json && r.json.error) || 'Could not do that.', true);
         c.redraw(); st.asked = 0; if (r.ok) { ask(); setTimeout(load, 800); }
-      }).catch(function () { st.note = c.msg('Could not reach the site. Try again.', true); c.redraw(); });
+      }).catch(function () { st.note = c.note('Could not reach the site. Try again.', true); c.redraw(); });
     }
     var dis = function () { return can() ? null : 'disabled'; };
 
@@ -52,7 +52,7 @@
       ta.addEventListener('input', function () { st.text = ta.value; count.textContent = ta.value.length + ' / 1500'; });
       card.appendChild(el('div', { class: 'dh-field' }, ta, count));
       card.appendChild(el('div', { class: 'dh-btns' }, c.sure('Send to all groups', 'Tap again to send now', 'main', function () {
-        var t = (st.text || '').trim(); if (!t) { st.note = c.msg('Write the message first.', true); return c.redraw(); }
+        var t = (st.text || '').trim(); if (!t) { st.note = c.note('Write the message first.', true); return c.redraw(); }
         act({ action: 'bc-start', text: t }, 'Sending started. You will also get a message in WhatsApp.').then(function () { st.text = ''; c.redraw(); });
       })));
       return card;
@@ -95,21 +95,21 @@
     var RESTORE_KEYS = ['mode', 'prefix', 'noPrefix', 'anticall', 'autoUpdate', 'cmdReact', 'guard', 'linkPreview', 'rate', 'region', 'restartMsg', 'sticker', 'status', 'watch', 'watermark'];
     function readBackup(file) {
       if (!file) return;
-      if (file.size > 3 * 1024 * 1024) { st.note = c.msg('That file is too big to be a TurboFex backup.', true); return c.redraw(); }
+      if (file.size > 3 * 1024 * 1024) { st.note = c.note('That file is too big to be a TurboFex backup.', true); return c.redraw(); }
       var fr = new FileReader();
       fr.onload = function () {
         var j, out = { bot: {}, auto: {} }, src, k;
         try { j = JSON.parse(String(fr.result)); } catch (e) { j = null; }
-        if (!j || typeof j !== 'object' || Array.isArray(j)) { st.note = c.msg('That file is not a TurboFex backup.', true); return c.redraw(); }
+        if (!j || typeof j !== 'object' || Array.isArray(j)) { st.note = c.note('That file is not a TurboFex backup.', true); return c.redraw(); }
         src = j.__bot && typeof j.__bot === 'object' ? j.__bot : j;
         for (k = 0; k < RESTORE_KEYS.length; k++) if (src[RESTORE_KEYS[k]] !== undefined) out.bot[RESTORE_KEYS[k]] = src[RESTORE_KEYS[k]];
         if (src.auto && typeof src.auto === 'object' && !Array.isArray(src.auto)) for (k in src.auto) if (k !== 'pmAllow') out.auto[k] = src.auto[k];
         var text = JSON.stringify(out);
-        if (text === '{"bot":{},"auto":{}}') { st.note = c.msg('There are no bot settings in that file.', true); return c.redraw(); }
-        if (text.length > 3500) { st.note = c.msg('The settings in that file are too big to restore from the dashboard. Restore it from WhatsApp instead.', true); return c.redraw(); }
+        if (text === '{"bot":{},"auto":{}}') { st.note = c.note('There are no bot settings in that file.', true); return c.redraw(); }
+        if (text.length > 3500) { st.note = c.note('The settings in that file are too big to restore from the dashboard. Restore it from WhatsApp instead.', true); return c.redraw(); }
         st.confirm = ''; act({ action: 'backup-preview', text: text }, 'Checking the backup with the bot…');
       };
-      fr.onerror = function () { st.note = c.msg('Could not read that file.', true); c.redraw(); };
+      fr.onerror = function () { st.note = c.note('Could not read that file.', true); c.redraw(); };
       fr.readAsText(file);
     }
     function backupCard() {
@@ -136,7 +136,7 @@
         inp.addEventListener('input', function () { st.confirm = inp.value; });
         card.appendChild(el('div', { class: 'dh-field' }, el('b', { text: 'This restore would change:' }), list, el('small', { text: 'Values are not shown here. Type RESTORE to go ahead. This preview runs out after a couple of minutes.' }), inp,
           el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn bad', type: 'button', 'data-k': pv.code, text: 'Restore these settings', disabled: dis(), onclick: function () {
-            if ((inp.value || '').trim() !== 'RESTORE') { st.note = c.msg('Type RESTORE to confirm.', true); return c.redraw(); }
+            if ((inp.value || '').trim() !== 'RESTORE') { st.note = c.note('Type RESTORE to confirm.', true); return c.redraw(); }
             act({ action: 'backup-apply', code: pv.code, confirm: 'RESTORE' }, 'Restoring the settings…').then(function () { st.confirm = ''; });
           } }))));
       }

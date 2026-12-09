@@ -150,6 +150,18 @@
   }
   function switchBot(id) { cur = id; if (view === 'bot') return openBot(id); if (view === 'list') return render(); goSec(secOf()); }
 
+  // action results ("Saved", "Could not send") pop up under the header so they are always seen, wherever the page is scrolled
+  var toastEl = null, toastT = 0, toastTxt = '';
+  function hideToast() { clearTimeout(toastT); if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl); toastEl = null; toastTxt = ''; }
+  function note(text, err) {
+    if (!text) return null;
+    if (toastEl && toastTxt === text && toastEl.parentNode) { clearTimeout(toastT); toastT = setTimeout(hideToast, err ? 8000 : 6000); return null; }
+    hideToast();
+    var kind = err ? 'bad' : /(Saved|saved|Done|applied|Unlinked|deleted|up to date|restarting|refreshed|on again|paused|started|Stopping|Asked|Installing|Removing|Turning)/.test(text) ? 'ok' : 'info';
+    toastEl = el('div', { class: 'dh-toast ' + kind, role: err ? 'alert' : 'status', onclick: hideToast }, el('i', { class: 'dh-tdot' }), el('span', { text: text }));
+    toastTxt = text; document.body.appendChild(toastEl); toastT = setTimeout(hideToast, err ? 8000 : 6000);
+    return null;
+  }
   function msg(text, err) { return el('div', { class: 'dh-msg' + (err ? ' err' : ''), role: err ? 'alert' : 'status', text: text }); }
   function fact(label, value) { return el('div', null, el('span', { text: label }), el('b', { text: value })); }
   // a button that needs a second tap
@@ -227,7 +239,7 @@
     closeSheet();
     var un = sure('Unlink this bot', 'Tap again to unlink', 'bad', function () {
       closeSheet();
-      api('/api/dash/unlink', { botId: b.id }).then(function (r) { notice = r.ok ? msg('Unlinked. The bot keeps working; it just no longer reports here. To link it again, send .dashboard or link your number once more.') : msg((r.json && r.json.error) || 'Could not unlink. Try again.', true); load(); });
+      api('/api/dash/unlink', { botId: b.id }).then(function (r) { notice = r.ok ? note('Unlinked. The bot keeps working; it just no longer reports here. To link it again, send .dashboard or link your number once more.') : note((r.json && r.json.error) || 'Could not unlink. Try again.', true); load(); });
     });
     sheetEl = el('div', { class: 'dh-sheetbg', onclick: function (e) { if (e.target === sheetEl) closeSheet(); } },
       el('div', { class: 'dh-sheet', role: 'dialog', 'aria-label': 'Bot options' }, el('div', { class: 'dh-grab' }), el('h2', { text: b.label || 'Bot' }), un, el('button', { class: 'dh-btn', type: 'button', text: 'Close', onclick: closeSheet })));
@@ -306,7 +318,7 @@
         el('button', { class: 'dh-btn', type: 'button', text: 'Sign out', onclick: function () { api('/api/dash/logout', {}).then(function () { notice = null; view = 'list'; load(); }); } }),
         el('button', { class: 'dh-btn', type: 'button', text: 'Sign out everywhere', onclick: function () { api('/api/dash/logout-all', {}).then(function () { notice = null; view = 'list'; load(); }); } }))));
     var del = sure('Delete my account', 'Tap again to delete for good', 'bad', function () {
-      api('/api/dash/delete-account', { confirm: 'delete' }).then(function (r) { notice = r.ok ? msg('Your account was deleted. Your bots keep working.') : msg('Could not delete. Try again.', true); view = 'list'; load(); });
+      api('/api/dash/delete-account', { confirm: 'delete' }).then(function (r) { notice = r.ok ? note('Your account was deleted. Your bots keep working.') : note('Could not delete. Try again.', true); view = 'list'; load(); });
     });
     out.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Delete account' }), el('p', { text: 'This removes your account, your bot links and every sign-in. Your bots themselves are not touched.' }), el('div', { class: 'dh-btns' }, del)));
     return out;
@@ -317,19 +329,19 @@
   var STATE = { queued: 'Waiting for the bot', sent: 'Running', done: 'Done', failed: 'Failed', expired: 'Not picked up', lost: 'No answer' };
   var LANG = { auto: 'Automatic', en: 'English', fr: 'French', es: 'Spanish', pt: 'Portuguese', ar: 'Arabic', id: 'Indonesian' };
   function when(t) { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
-  function openBot(id) { view = 'bot'; botId = id; cur = id; bd = null; draft = {}; waitId = null; botMsg = null; head('Manage bot', 'Loading…'); show(msg('Loading…')); loadBot(); }
+  function openBot(id) { view = 'bot'; botId = id; cur = id; bd = null; draft = {}; waitId = null; botMsg = null; head('Manage bot', 'Loading…'); show(note('Loading…')); loadBot(); }
   function backToTools(X) { return function () { X.close(); view = 'toolshub'; render(); }; }
   function openGroups() {
-    if (!G) G = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, noBack: true, back: function () { G.close(); goSec('home'); }, signedOut: function () { G.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    if (!G) G = TFGroups.create({ el: el, api: api, msg: msg, note: note, fact: fact, ago: ago, box: box, redraw: renderGroups, noBack: true, back: function () { G.close(); goSec('home'); }, signedOut: function () { G.close(); data = { signedIn: false }; view = 'list'; render(); } });
     view = 'groups'; G.open(botId); renderGroups();
   }
   // an invited group admin: the same group pages, but only the groups they admin (the site and the bot both enforce that)
   function openAdminGroups(h) {
-    if (!A) A = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, backText: '← Home', back: function () { A.close(); view = 'list'; botId = null; load(); }, signedOut: function () { A.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    if (!A) A = TFGroups.create({ el: el, api: api, msg: msg, note: note, fact: fact, ago: ago, box: box, redraw: renderGroups, backText: '← Home', back: function () { A.close(); view = 'list'; botId = null; load(); }, signedOut: function () { A.close(); data = { signedIn: false }; view = 'list'; render(); } });
     botId = h.id; helpName = 'Bot of ' + (h.owner || 'someone'); view = 'agroups'; A.open(h.id); renderGroups();
   }
   function openAdmins() {
-    if (!AD) AD = TFAdmins.create({ el: el, api: api, msg: msg, ago: ago, sure: sure, redraw: renderAdmins, backText: '← Tools', back: function () { backToTools(AD)(); }, signedOut: function () { AD.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    if (!AD) AD = TFAdmins.create({ el: el, api: api, msg: msg, note: note, ago: ago, sure: sure, redraw: renderAdmins, backText: '← Tools', back: function () { backToTools(AD)(); }, signedOut: function () { AD.close(); data = { signedIn: false }; view = 'list'; render(); } });
     view = 'admins'; AD.open(botId); renderAdmins();
   }
   function renderAdmins() {
@@ -338,15 +350,15 @@
     show.apply(null, AD.render());
   }
   function openOwner() {
-    if (!O) O = TFGroups.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, redraw: renderGroups, backText: '← Tools', back: function () { backToTools(O)(); }, signedOut: function () { O.close(); data = { signedIn: false }; view = 'list'; render(); } }, { owner: true });
+    if (!O) O = TFGroups.create({ el: el, api: api, msg: msg, note: note, fact: fact, ago: ago, box: box, redraw: renderGroups, backText: '← Tools', back: function () { backToTools(O)(); }, signedOut: function () { O.close(); data = { signedIn: false }; view = 'list'; render(); } }, { owner: true });
     view = 'owner'; O.open(botId); renderGroups();
   }
   function openTools(focus) {
-    if (!T) T = TFTools.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, sure: sure, redraw: renderTools, backText: '← Tools', back: function () { backToTools(T)(); }, signedOut: function () { T.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    if (!T) T = TFTools.create({ el: el, api: api, msg: msg, note: note, fact: fact, ago: ago, box: box, sure: sure, redraw: renderTools, backText: '← Tools', back: function () { backToTools(T)(); }, signedOut: function () { T.close(); data = { signedIn: false }; view = 'list'; render(); } });
     focusH2 = focus || null; view = 'tools'; T.open(botId); renderTools();
   }
   function openPlugins() {
-    if (!P) P = TFPlugins.create({ el: el, api: api, msg: msg, fact: fact, ago: ago, box: box, sure: sure, redraw: renderPlugins, noBack: true, back: function () { P.close(); goSec('home'); }, signedOut: function () { P.close(); data = { signedIn: false }; view = 'list'; render(); } });
+    if (!P) P = TFPlugins.create({ el: el, api: api, msg: msg, note: note, fact: fact, ago: ago, box: box, sure: sure, redraw: renderPlugins, noBack: true, back: function () { P.close(); goSec('home'); }, signedOut: function () { P.close(); data = { signedIn: false }; view = 'list'; render(); } });
     view = 'plugins'; P.open(botId); renderPlugins();
   }
   function renderPlugins() {
@@ -382,27 +394,27 @@
     if (!waitId || !bd) return;
     var c = null; bd.cmds.forEach(function (x) { if (x.id === waitId) c = x; });
     if (!c) return;
-    if (c.st === 'done') { botMsg = msg(resultText(c)); waitId = null; }
-    else if (c.st === 'failed') { botMsg = msg((c.note || 'The bot did not do it.') + ' Nothing was changed unless it says Saved.', true); waitId = null; }
-    else if (c.st === 'expired' || c.st === 'lost') { botMsg = msg(c.note || 'The bot did not answer. Check that it is online and try again.', true); waitId = null; }
-    else botMsg = msg((c.st === 'sent' ? 'The bot is doing it…' : 'Sent. Waiting for the bot… this can take up to a minute.'));
+    if (c.st === 'done') { botMsg = note(resultText(c)); waitId = null; }
+    else if (c.st === 'failed') { botMsg = note((c.note || 'The bot did not do it.') + ' Nothing was changed unless it says Saved.', true); waitId = null; }
+    else if (c.st === 'expired' || c.st === 'lost') { botMsg = note(c.note || 'The bot did not answer. Check that it is online and try again.', true); waitId = null; }
+    else botMsg = note((c.st === 'sent' ? 'The bot is doing it…' : 'Sent. Waiting for the bot… this can take up to a minute.'));
   }
   function loadBot() {
     if (view !== 'bot') return;
     return api('/api/dash/bot/' + botId).then(function (r) {
       if (view !== 'bot') return;
       if (r.status === 401) { data = { signedIn: false }; view = 'list'; return render(); }
-      if (!r.ok) { notice = msg((r.json && r.json.error) || 'That bot was not found.', true); return backToList(); }
+      if (!r.ok) { notice = note((r.json && r.json.error) || 'That bot was not found.', true); return backToList(); }
       bd = r.json; busy = false; checkWait(); renderBot();
-    }).catch(function () { botMsg = msg('Could not reach the site. Retrying…', true); renderBot(); });
+    }).catch(function () { botMsg = note('Could not reach the site. Retrying…', true); renderBot(); });
   }
   function send(type, args, confirm) {
-    busy = true; botMsg = msg('Sending…'); renderBot();
+    busy = true; botMsg = note('Sending…'); renderBot();
     api('/api/dash/cmd', { botId: botId, type: type, args: args || {}, confirm: confirm === true }).then(function (r) {
-      if (!r.ok) { botMsg = msg((r.json && r.json.error) || 'Could not send. Try again.', true); busy = false; return renderBot(); }
+      if (!r.ok) { botMsg = note((r.json && r.json.error) || 'Could not send. Try again.', true); busy = false; return renderBot(); }
       waitId = r.json.id; if (type === 'settings') draft = {};
       loadBot();
-    }).catch(function () { botMsg = msg('Could not reach the site. Try again.', true); busy = false; renderBot(); });
+    }).catch(function () { botMsg = note('Could not reach the site. Try again.', true); busy = false; renderBot(); });
   }
   function select(key, options, current) {
     var s = el('select', { class: 'dh-input', 'aria-label': key });
@@ -460,7 +472,7 @@
         if (k === 'prefix' && v === '') return;
         if (JSON.stringify(v) !== JSON.stringify(cfg[k])) { out[k] = v; n++; }
       });
-      if (!n) { botMsg = msg('Nothing to save: you have not changed anything.'); return renderBot(); }
+      if (!n) { botMsg = note('Nothing to save: you have not changed anything.'); return renderBot(); }
       send('settings', out);
     } })));
     parts.push(form);
@@ -475,7 +487,7 @@
         el('li', null, el('b', { text: 'You are told' }), el('span', { text: 'the bot messages you in WhatsApp for every change' }))),
       el('p', { text: 'Every action is signed by this site and the bot checks it. You can also switch it off in WhatsApp with ".dashboard remote off".' }),
       el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn' + (b.paused ? ' main' : ' bad'), type: 'button', text: b.paused ? 'Resume remote control' : 'Pause remote control', onclick: function () {
-        api('/api/dash/pause', { botId: botId, paused: !b.paused }).then(function (r) { botMsg = r.ok ? msg(b.paused ? 'Remote control is on again.' : 'Remote control is paused.') : msg('Could not change it. Try again.', true); loadBot(); });
+        api('/api/dash/pause', { botId: botId, paused: !b.paused }).then(function (r) { botMsg = r.ok ? note(b.paused ? 'Remote control is on again.' : 'Remote control is paused.') : note('Could not change it. Try again.', true); loadBot(); });
       } }))));
 
     var act = el('div', { class: 'dh-card' }, el('h2', { text: 'Activity' }));
@@ -510,7 +522,7 @@
   }
   // the five sections of the bottom bar (side menu on a computer)
   function goSec(sec) {
-    closeSheet(); notice = null; bd = null; waitId = null; botMsg = null;
+    closeSheet(); hideToast(); notice = null; bd = null; waitId = null; botMsg = null;
     if (G) G.close(); if (O) O.close(); if (T) T.close(); if (A) A.close(); if (AD) AD.close(); if (P) P.close();
     if (sec === 'home') { view = 'list'; tab = 'bots'; botId = null; return load(); }
     if (sec === 'account') { view = 'list'; tab = 'account'; botId = null; return render(); }

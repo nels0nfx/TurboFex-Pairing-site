@@ -10,7 +10,7 @@
       return api('/api/dash/admins/' + st.botId).then(function (r) {
         if (!st) return;
         if (r.status === 401) return c.signedOut();
-        if (!r.ok) { st.note = c.msg((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
+        if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
         var key = JSON.stringify(r.json.admins) + r.json.online + r.json.supported + r.json.control + r.json.paused + r.json.remote;
         var changed = !st.snap || key !== st.key; st.snap = r.json; st.key = key;
         if (changed) c.redraw();
@@ -22,10 +22,10 @@
     function act(body, ok) {
       body.botId = st.botId;
       return api('/api/dash/admins-do', body).then(function (r) {
-        st.note = r.ok ? c.msg((r.json && r.json.note) || ok || 'Sent. The bot is doing it…') : c.msg((r.json && r.json.error) || 'Could not do that.', true);
+        st.note = r.ok ? c.note((r.json && r.json.note) || ok || 'Sent. The bot is doing it…') : c.note((r.json && r.json.error) || 'Could not do that.', true);
         c.redraw(); if (r.ok) { setTimeout(load, 900); setTimeout(load, 2500); setTimeout(load, 6000); }
         return r;
-      }).catch(function () { st.note = c.msg('Could not reach the site. Try again.', true); c.redraw(); });
+      }).catch(function () { st.note = c.note('Could not reach the site. Try again.', true); c.redraw(); });
     }
     function render() {
       if (!st) return [];
@@ -53,8 +53,8 @@
       nu.addEventListener('input', function () { st.number = nu.value; });
       add.appendChild(nm); add.appendChild(nu);
       add.appendChild(el('div', { class: 'dh-btns' }, el('button', { class: 'dh-btn main', type: 'button', text: 'Invite', disabled: dis, onclick: function () {
-        if (!(st.label || '').trim()) { st.note = c.msg('Give this admin a short name.', true); return c.redraw(); }
-        if (!/^\+?[\d\s\-().]{7,22}$/.test(st.number || '')) { st.note = c.msg('That does not look like a WhatsApp number.', true); return c.redraw(); }
+        if (!(st.label || '').trim()) { st.note = c.note('Give this admin a short name.', true); return c.redraw(); }
+        if (!/^\+?[\d\s\-().]{7,22}$/.test(st.number || '')) { st.note = c.note('That does not look like a WhatsApp number.', true); return c.redraw(); }
         act({ action: 'add', label: st.label, number: st.number }, 'The bot is messaging them…').then(function (r) { if (r && r.ok) { st.label = ''; st.number = ''; c.redraw(); } });
       } })));
       out.push(add);
