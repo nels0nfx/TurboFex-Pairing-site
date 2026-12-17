@@ -17,7 +17,7 @@ const A = require('./analytics');
 const PERMS = {
   viewer: ['view'],
   moderator: ['view', 'sessions.revoke', 'blocks.manage', 'announce.manage'],
-  owner: ['view', 'sessions.revoke', 'blocks.manage', 'announce.manage', 'settings.manage', 'audit.view', 'plugins.review'],
+  owner: ['view', 'sessions.revoke', 'blocks.manage', 'announce.manage', 'settings.manage', 'audit.view', 'plugins.review', 'bots.manage'],
 };
 const SESSION_IDLE_MS = 20 * 60 * 1000;
 const SESSION_MAX_MS = 8 * 3600 * 1000;
@@ -86,7 +86,7 @@ function parseAccounts(raw) {
 }
 
 // ---------- the dashboard ----------
-function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, stopJob, version, defaults, cloud = null, devcentre = null, now = () => Date.now() }) {
+function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, stopJob, version, defaults, cloud = null, devcentre = null, now = () => Date.now(), fleet }) {
   const accounts = parseAccounts(env.ADMIN_ACCOUNTS);
   const enabled = accounts.length > 0;
   const trustProxy = String(env.TRUST_PROXY || '') === '1';
@@ -498,6 +498,21 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
       if (route.endsWith('delete')) state.announcements = state.announcements.filter((x) => x !== a); else a.active = !a.active;
       const r = await commit(res, json, snap); if (!r) return true;
       act(route.endsWith('delete') ? 'announcement.delete' : (a.active ? 'announcement.show' : 'announcement.hide'), a.id, ''); json(res, 200, { ok: true, durable: r.durable, warning: r.warning }); return true;
+    }
+    // --- the owner's bot control (botadmin.js) ---
+    if (route === 'fleet' || route.startsWith('fleet/')) {
+      const f = fleet && fleet();
+      if (!f) { json(res, 404, { error: 'Not found.' }); return true; }
+      if (!need('bots.manage')) return true;
+      if (!post && route === 'fleet') { json(res, 200, f.list()); return true; }
+      if (post && (route === 'fleet/action' || route === 'fleet/all')) {
+        const b = await body(); if (!b) return json(res, 400, { error: 'Bad request.' }), true;
+        const r = route === 'fleet/all' ? f.all(b, sess.user) : f.action(b, sess.user);
+        if (r.error) { json(res, r.status, { error: r.error }); return true; }
+        act('bot.' + String(b.action).slice(0, 12), route === 'fleet/all' ? 'all' : String(b.id).slice(0, 16), String(b.reason || b.text || '').slice(0, 120));
+        json(res, 200, r.json); return true;
+      }
+      json(res, 404, { error: 'Not found.' }); return true;
     }
     // --- plugin submissions from the Developer Centre (owner only: the owner decides what may be published) ---
     if (route.startsWith('plugins/')) {

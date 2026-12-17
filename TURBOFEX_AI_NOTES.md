@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-09 (pair site v4.2.5)
+Last updated: 2026-12-18 (pair site v4.3.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -874,3 +874,12 @@ He asked: add all possible plugin abilities to bot and site. Bot added ctx.quote
 - Rule for the next AI: whenever the bot is updated, check `downloads/launcher.js` against the bot's `tools/deploy-index.js` and rebuild with the tool above; never edit `launcher.js` by hand. If the six deploy tests fail with 404, this is the first thing to check.
 - Why the version is 4.0.1: 4.0.0 (the dashboard) was built first but never reached git, and every ZIP must have a higher number in its file name than the last one he downloaded, so the old failing ZIP is not pushed by mistake.
 
+
+## v4.3.0 - Bot control, website part (2026-12-18)
+Owner's decisions (2026-12-17):
+- Admin sees how many bots are deployed and can Pause, Log out, or Ban (1 day, 7 days, forever). Extra tools: message one or all, restart/update, search/filter/history, Stop all. The owner of a bot sees the reason.
+- These controls live only in /admin. The user dashboard is only for users to control their own bot; `.dashboard off` must not affect admin control.
+- Nobody should run TurboFex without pairing on his site. A "stamp" is given once at pairing; the bot works without the site, checks it weekly, keeps retrying 3 days after a failed weekly check, then stops. Removing the control file must stop the bot from starting. He knows a coder can still edit the check out.
+- Bots already connected get the stamp silently when they update. The old console linking (CONSOLE_LINK) is to be removed.
+- Order: website first (v4.3.0), bot second (v2.8.0) only after he has checked the website.
+Website facts: `botadmin.js` (records in data/fleet, Supabase keys `fl:`), public routes `/api/fleet/key|stamp|check`, admin routes `/admin/api/fleet[/action|/all]` (permission `bots.manage`, owner only). The stamp key comes from SITE_SECRET / data/secret.key: NEVER change or delete it, or every stamp stops being accepted. Bot v2.8.0 must contain the public key from https://turbofex.duckdns.org/api/fleet/key.

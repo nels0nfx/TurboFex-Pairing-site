@@ -75,3 +75,25 @@
   .adm .td.st .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 /* v3.25.0: two class names were shared between the admin and the 3D scene kit (st = status cell, gp = ring number). That pushed the status tags out of the cards and shifted the sign-in scene. The admin ring number is now gpv and the scene stage is only .sc > .st. */
+
+/* v4.3.0: Bots page */
+.adm .bot-kpis, .adm .bot-top, .adm .bot-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 12px; }
+.adm .bot-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.adm .bot-list { display: grid; gap: 10px; margin-top: 12px; }
+.adm .bot-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; min-width: 0; }
+.adm .bot-card.open { border-color: var(--gold); }
+.adm .bot-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; background: none; border: 0; padding: 0; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.adm .bot-head > span:first-child { display: grid; min-width: 0; }
+.adm .bot-head small { color: var(--muted); overflow-wrap: anywhere; }
+.adm .bot-card.open > p { margin: 10px 0; overflow-wrap: anywhere; }
+.adm .bot-acts { margin: 10px 0 0; }
+.adm .bot-acts .btn:disabled { opacity: .4; cursor: default; }
+.adm .bot-hist { margin-top: 12px; display: grid; gap: 4px; }
+.adm .bot-hist > small { color: var(--faint); }
+.adm .bot-hist div { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 13px; }
+.adm .bot-hist span { min-width: 0; overflow-wrap: anywhere; }
+.adm .bot-hist em { font-style: normal; white-space: nowrap; }
+.adm .bot-ban { display: grid; gap: 12px; }
+.adm .bot-days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.adm .bot-days .btn[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-faint); }
+.adm .bot-ban input { width: 100%; box-sizing: border-box; min-height: 46px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface2); color: var(--text); font: inherit; font-size: 16px; }

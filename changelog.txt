@@ -1,4 +1,7 @@
 CHANGED IN THE NEXT VERSION
+- NEW (pairsite v4.3.0): admin "Bots" page: how many bots are deployed and online, search and history, pause, log out, ban (1 day, 7 days or forever), message, restart, update and Stop all. Ban works now; the other buttons work once bots are on v2.8.0.
+- NEW (pairsite v4.3.0): each new pairing gives the bot a signed stamp, ready for bot v2.8.0. A banned number cannot pair.
+- CHANGED (pairsite v4.3.0): Terms and Privacy now say what the owner can do to a deployed bot and what is kept about it.
 - FIXED (pairsite v4.2.5): moving between the dashboard tabs (Home, Groups, Tools, Plugins) was slow because every tap waited for the server before anything changed. The page now opens at once and refreshes behind it.
 - CHANGED (pairsite v4.2.5): the 3D picture is back to full sharpness and keeps moving while you scroll, as it was before v4.2.4.
 - FIXED (pairsite v4.2.4): the dashboard was slow on phones because the 3D picture was drawn too sharply and too often. It now draws lighter, pauses while you scroll, and turns into a still picture on a phone that cannot keep up.

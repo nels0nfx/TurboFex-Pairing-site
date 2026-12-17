@@ -13,6 +13,7 @@ const { checkPlugin } = require('./plugin-check');
 const { createRegistry } = require('./registry');
 const { createDevCentre } = require('./devcentre');
 const { createBotStats } = require('./botstats');
+const { createFleet } = require('./botadmin');
 const { createDash } = require('./dash');
 const { createNextUi } = require('./nextui');
 
@@ -121,10 +122,11 @@ const store = makeStore({
   const devcentre = opts.devcentre || createDevCentre({ env, dataDir, secret, cloud, fetchImpl: opts.fetchImpl });   // developer sign-in, plugin submissions and the owner's review
   const admin = createAdmin({
     env, dataDir: path.join(dataDir, 'admin'), secret, store, events, version: VERSION, cloud, devcentre,
-    jobs: () => [...jobs.values()], stopJob: (j, m) => stopJob(j, m),
+    jobs: () => [...jobs.values()], stopJob: (j, m) => stopJob(j, m), fleet: () => fleet,
     defaults: { pair: pairLimit, number: Number(env.NUMBER_LIMIT) || 5, maxJobs },
   });
   const dash = opts.dash || createDash({ env, dataDir, secret, cloud, events, maskNum: admin.maskNum });   // user accounts and the dashboard (see dash.js)
+  const fleet = createFleet({ dataDir, secret, cloud, maskNum: admin.maskNum, dash });   // the owner's bot control (see botadmin.js)
   // with a signing key on this site the Plugins page reads the store straight from here (no GitHub, nothing to push)
   const registry = opts.registry || (devcentre.autoOn
     ? createRegistry({ env: { ...env, REGISTRY_URL: 'local:///', REGISTRY_PUBLIC_KEY: devcentre.signingPublicKey }, fetcher: async (url) => { const b = devcentre.registryFile(String(url).slice('local:///'.length)); if (!b) throw new Error('status 404'); return b; } })
@@ -225,6 +227,16 @@ const store = makeStore({
         }
       },
       onLinked: (creds) => {
+        const linkedDigits = String((creds && creds.me && creds.me.id) || '').split(/[:@]/)[0].replace(/\D/g, '');
+        if (linkedDigits && fleet.numberBan(linkedDigits)) {   // a banned number gets no session ID (this is what catches the QR method)
+          job.state = 'failed';
+          job.error = 'This number is banned from TurboFex.';
+          job.code = null;
+          job.qr = null;
+          ev('pair.blocked', { detail: 'banned bot' });
+          done();
+          return [];
+        }
         try {
           job.idMadeAt = Date.now();
           job.sessionId = store.put(creds, job.idMadeAt);
@@ -377,6 +389,7 @@ const store = makeStore({
         if (!v.ok) { events.record('pair.invalid', { ...who, detail: v.state }); return send(res, 400, { error: v.error, state: v.state }); }
         number = v.e164;
         who.num = admin.idOf('num', number); who.numm = admin.maskNum(number); who.country = v.iso;
+        if (fleet.numberBan(number)) { events.record('pair.blocked', { ...who, method, detail: 'banned bot' }); return send(res, 403, { error: 'This number is banned from TurboFex.' }); }
         if (admin.blocked({ num: who.num })) { events.record('pair.blocked', { ...who, method, detail: 'number' }); return send(res, 403, { error: 'Pairing is not available for this number.' }); }
         // abuse guard: one number can only be tried so often (counted by a one-way hash, the number itself is never kept)
         if (limited('num', phone.hashOf(number, hashSecret), numberLimit(), 15 * 60 * 1000)) { events.record('pair.limited', { ...who, method, detail: 'number' }); return send(res, 429, { error: 'Too many attempts for this number. Please wait a few minutes before trying again.' }); }
@@ -490,6 +503,7 @@ const store = makeStore({
       if (!normalizeId(id)) { events.record('session.fetch', { ...fwho, ok: false, detail: 'invalid_format' }); return send(res, 400, { error: 'That is not a session ID.' }); }
       const creds = store.take(id); // checks the expiry itself and marks the ID as used
       if (!creds) { events.record('session.fetch', { ...fwho, ok: false, detail: 'not_found_expired_or_used' }); return send(res, 404, { error: 'Session ID not found, expired, or already used.' }); }
+      if (fleet.numberBan(String((creds.me && creds.me.id) || '').split(/[:@]/)[0].replace(/\D/g, ''))) { events.record('session.fetch', { ...fwho, ok: false, detail: 'banned' }); return send(res, 403, { error: 'This number is banned from TurboFex.' }); }
       // tell the page that waits for it: this ID has now been used by the bot
       const canon = normalizeId(id);
       const onlineToken = crypto.randomBytes(16).toString('hex'), digits = String((creds.me && creds.me.id) || '').split(/[:@]/)[0].replace(/\D/g, '');
@@ -499,12 +513,16 @@ const store = makeStore({
       res.setHeader('X-TFX-Online-Token', onlineToken);   // the bot keeps it and uses it once, when WhatsApp really connects
       const botKey = digits ? dash.issue(digits) : null;   // the key that links this bot to the dashboard (null while the dashboard is closed)
       if (botKey) { res.setHeader('X-TFX-Bot-Key', botKey.header); if (jobOfId && jobs.get(jobOfId)) jobs.get(jobOfId).botId = botKey.id; }
+      const stamp = digits ? fleet.issue(digits) : null;   // the bot keeps it (needed from bot v2.8.0)
+      if (stamp) { res.setHeader('X-TFX-Stamp', stamp); res.setHeader('X-TFX-Stamp-Key', fleet.publicKey); }
       // a fetch counts as successful only once the login has been written out completely; if the connection broke first it is recorded as a failure
       let settled = false;
       res.once('finish', () => { if (!settled) { settled = true; events.record('session.fetch', { ...fwho, ok: true }); } });
       res.once('close', () => { if (!settled) { settled = true; events.record('session.fetch', { ...fwho, ok: false, detail: 'delivery_failed' }); } });
       return send(res, 200, creds);
     }
+
+    if (p.startsWith('/api/fleet/') && await fleet.handle(req, res, p, { ip, send, readBody, limited })) return;   // stamps and bot check-ins
 
     // the user dashboard: bots report in here, owners sign in and manage their bots (see dash.js)
     if ((p.startsWith('/api/dash/') || p === '/api/bot/heartbeat' || p === '/api/bot/poll' || p === '/api/bot/result' || p.startsWith('/api/bot/dash/')) && await dash.handle(req, res, p, { ip, send, readBody, limited, publicUrl: () => publicUrl(req), secure: /^https:/.test(publicUrl(req)), jobBot: (jid) => { const j = jobs.get(jid); return j && j.botId && j.online ? j.botId : null; } })) return;
@@ -568,7 +586,7 @@ const store = makeStore({
   }, 30 * 1000);
   sweeper.unref();
 
-  return { server, store, jobs, events, admin, cloud, devcentre, dash, close: () => { clearInterval(sweeper); dash.close(); admin.close(); events.close(); cloud.close().catch(() => {}); for (const j of jobs.values()) { clearTimeout(j.timer); try { j.handle.cancel(); } catch (e) {} } server.close(); } };
+  return { server, store, jobs, events, admin, cloud, devcentre, dash, fleet, close: () => { clearInterval(sweeper); dash.close(); admin.close(); events.close(); cloud.close().catch(() => {}); for (const j of jobs.values()) { clearTimeout(j.timer); try { j.handle.cancel(); } catch (e) {} } server.close(); } };
 }
 
 module.exports = { createApp, dmText, dmMessages, bold };
@@ -585,6 +603,7 @@ if (require.main === module) {
         if (pause) await wait(pause);
         const a = await cloud.restore(path.join(dataDir, 'admin'));
         const b = await cloud.restoreKv('dc:', path.join(dataDir, 'devcentre'));
+        await cloud.restoreKv('fl:', path.join(dataDir, 'fleet'));   // bot control: bans, pauses and history
         await cloud.restoreKv('da:', path.join(dataDir, 'dash'));   // accounts, bot records and browser sessions of the dashboard
         if (a && !cloud.status().held) break;
       }

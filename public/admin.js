@@ -79,11 +79,12 @@
 
   // ---------- navigation ----------
   var ICON = {
+    bots: 'M7 8h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM12 4v4M9 13h.01M15 13h.01',
     overview: 'M4 13h6V4H4zM14 20h6V4h-6zM4 20h6v-3H4z', pairing: 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1',
     visitors: 'M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 20c1-4 4-5 8-5s7 1 8 5', security: 'M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z', server: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
     activity: 'M3 12h4l3-8 4 16 3-8h4', audit: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5', announce: 'M4 10v4h3l7 4V6L7 10zM17 9a4 4 0 0 1 0 6', plugins: 'M9 3v3M15 3v3M8 6h8a1 1 0 0 1 1 1v4a5 5 0 0 1-10 0V7a1 1 0 0 1 1-1zM12 16v5', more: 'M5 12h.01M12 12h.01M19 12h.01', chev: 'M9 6l6 6-6 6', plus: 'M12 5v14M5 12h14', settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-4-2 1-2-1-1-2h-4l-1 2-2 1-2-1-2 4 2 1v2l-2 1 2 4 2-1 2 1 1 2h4l1-2 2-1 2 1 2-4-2-1z' };
   var TABS = [
-    ['overview', 'Dashboard', null, 'Main'], ['pairing', 'Pairing', null], ['visitors', 'Visitors', null],
+    ['overview', 'Dashboard', null, 'Main'], ['bots', 'Bots', 'bots.manage'], ['pairing', 'Pairing', null], ['visitors', 'Visitors', null],
     ['plugins', 'Plugins and reviews', 'plugins.review', 'Marketplace'],
     ['security', 'Security', null, 'Safety'], ['activity', 'Activity', null], ['audit', 'Audit log', 'audit.view'],
     ['server', 'Server', null, 'System'], ['announce', 'Announcements', null], ['settings', 'Settings', null],
@@ -91,7 +92,7 @@
   var alertCount = 0;
   // the sections people see: the Safety item holds Alerts, Activity and Audit log as small tabs (each is still its own page below)
   var NAVS = [
-    ['overview', 'Home', 'Overview', null, ['overview']], ['pairing', 'Pairing', 'Operate', null, ['pairing']], ['visitors', 'People', 'Operate', null, ['visitors']], ['announce', 'Announcements', 'Operate', null, ['announce']],
+    ['overview', 'Home', 'Overview', null, ['overview']], ['bots', 'Bots', 'Operate', 'bots.manage', ['bots']], ['pairing', 'Pairing', 'Operate', null, ['pairing']], ['visitors', 'People', 'Operate', null, ['visitors']], ['announce', 'Announcements', 'Operate', null, ['announce']],
     ['plugins', 'Plugins', 'Marketplace', 'plugins.review', ['plugins']], ['security', 'Safety', 'Protect', null, ['security', 'activity', 'audit']],
     ['server', 'Server', 'System', null, ['server']], ['settings', 'Settings', 'System', null, ['settings']],
   ];
@@ -111,7 +112,7 @@
   }
   // phones: bottom bar (Home, Plugins, quick actions, Safety, More). Without the plugin permission, Pairing takes the Plugins place.
   function drawTabbar() {
-    var bar = clear($('tabbar')), seeP = can('plugins.review'), more = ['visitors', 'announce', 'server', 'settings'].concat(seeP ? ['pairing'] : []);
+    var bar = clear($('tabbar')), seeP = can('plugins.review'), more = ['bots', 'visitors', 'announce', 'server', 'settings'].concat(seeP ? ['pairing'] : []);
     function tb(target, label, on, badge) { return h('button', { type: 'button', class: 'tb' + (on ? ' on' : ''), 'aria-current': on ? 'page' : 'false', onclick: function () { go(target); } }, icon(target, 24), h('span', { text: label }), badge ? h('i', { class: 'n', text: badge }) : null); }
     bar.appendChild(tb('overview', 'Home', tab === 'overview'));
     bar.appendChild(seeP ? tb('plugins', 'Plugins', tab === 'plugins') : tb('pairing', 'Pairing', tab === 'pairing'));
@@ -148,6 +149,7 @@
   function openQuick() {
     var list = h('div', { class: 'slist' }), close;
     function item(id, target, label, sub, after) { list.appendChild(srow(id, icon(target, 20), label, sub, function () { close(); go(target, after); })); }
+    if (can('bots.manage')) item('q-bots', 'bots', 'Manage bots', 'Pause, ban or message');
     if (can('blocks.manage')) item('q-block', 'visitors', 'Block a number', 'Keep a number out', focusLater('bk-num'));
     if (can('announce.manage')) item('q-ann', 'announce', 'New announcement', 'A banner on the site', focusLater('an-t'));
     if (can('settings.manage')) item('q-maint', 'settings', 'Maintenance mode', 'Pause pairing for everyone');
@@ -159,6 +161,7 @@
     var list = h('div', { class: 'slist' }), close, seeP = can('plugins.review');
     function item(target, label, sub) { var r = srow('m-' + target, icon(target, 20), label, sub, function () { close(); go(target); }); if (target === tab) r.setAttribute('aria-current', 'page'); list.appendChild(r); }
     list.appendChild(h('span', { class: 'amenu-h', text: 'Manage' }));
+    if (can('bots.manage')) item('bots', 'Bots', 'Deployed bots: pause, ban, message');
     if (seeP) item('pairing', 'Pairing', 'Live IDs and running attempts');
     item('visitors', 'People', 'Visitors, numbers and blocks'); item('announce', 'Announcements', 'A banner on the site');
     list.appendChild(h('span', { class: 'amenu-h', text: 'System' }));
@@ -176,9 +179,9 @@
     var sel = $('tab-' + t); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   window.addEventListener('hashchange', function () { var t = location.hash.slice(1); if (me && t !== tab && VIEWS[t]) go(t); });
-  var VIEWS = { overview: vOverview, pairing: vPairing, visitors: vVisitors, security: vSecurity, server: vServer, activity: vActivity, audit: vAudit, announce: vAnnounce, plugins: vPlugins, settings: vSettings };
-  var REFRESH = { overview: 15000, pairing: 5000, visitors: 20000, security: 15000, server: 5000, activity: 8000, audit: 0, announce: 0, plugins: 0, settings: 0 };
-  var state = { visitors: { days: 1, kind: 'clients' }, activity: { type: '' }, plug: { open: '', tab: 'queue', q: '', f: 'all' }, set: { tab: 'site' } };
+  var VIEWS = { bots: vBots, overview: vOverview, pairing: vPairing, visitors: vVisitors, security: vSecurity, server: vServer, activity: vActivity, audit: vAudit, announce: vAnnounce, plugins: vPlugins, settings: vSettings };
+  var REFRESH = { bots: 15000, overview: 15000, pairing: 5000, visitors: 20000, security: 15000, server: 5000, activity: 8000, audit: 0, announce: 0, plugins: 0, settings: 0 };
+  var state = { bots: { q: '', f: 'all', open: '' }, visitors: { days: 1, kind: 'clients' }, activity: { type: '' }, plug: { open: '', tab: 'queue', q: '', f: 'all' }, set: { tab: 'site' } };
 
   var lastLoad = 0;
   function skeleton() { return h('div', { class: 'askel', 'aria-label': 'Loading' }, h('i', { class: 'sk t' }), h('i', { class: 'sk s' }), h('div', { class: 'sk-g' }, h('i', { class: 'sk k' }), h('i', { class: 'sk k' }), h('i', { class: 'sk k' }), h('i', { class: 'sk k' })), h('i', { class: 'sk p' })); }
@@ -487,6 +490,71 @@
           can('announce.manage') ? [h('button', { class: 'btn sm', type: 'button', onclick: function (e) { var b = e.currentTarget; act(b, function () { return api('POST', 'announcements/toggle', { id: a.id }); }, a.active ? 'Hidden' : 'Showing', function () { load(false); }); } }, a.active ? 'Hide' : 'Show'), ' ', h('button', { class: 'btn sm danger', type: 'button', onclick: function (e) { var b = e.currentTarget; confirmThen('Delete this announcement?', function () { act(b, function () { return api('POST', 'announcements/delete', { id: a.id }); }, 'Deleted', function () { load(false); }); }); } }, 'Delete')] : null);
       });
       n.appendChild(panel('All announcements', String(j.announcements.length), table(['Status', 'Style', 'Message', 'By', 'Until', ''], rows, 'No announcements yet.')));
+      return n;
+    });
+  }
+
+  // ---------- Bots (the owner's bot control) ----------
+  function botSend(url, body, ok) { return api('POST', url, body).then(function () { toast(ok); load(false); }, fail); }
+  function botAsk(title, text, field, label, ok, danger, fn) {
+    dlg({ title: title, text: text, fields: [{ name: field, label: label }], ok: ok, danger: danger }, fn);
+  }
+  function banSheet(b) {
+    var days = 7, close;
+    var why = h('input', { type: 'text', id: 'ban-why', maxlength: 200, autocomplete: 'off', placeholder: 'Reason the owner will see' });
+    var pick = h('div', { class: 'bot-days', role: 'group', 'aria-label': 'How long' });
+    function draw() { clear(pick); [[1, '1 day'], [7, '7 days'], [0, 'Forever']].forEach(function (d) { pick.appendChild(h('button', { type: 'button', class: 'btn', 'aria-pressed': days === d[0] ? 'true' : 'false', onclick: function () { days = d[0]; draw(); } }, d[1])); }); }
+    draw();
+    close = sheet('Ban ' + b.label, h('div', { class: 'bot-ban' }, pick, why, h('button', { type: 'button', class: 'btn solid danger full', onclick: function () {
+      if (!why.value.trim()) { why.focus(); toast('Write the reason the owner will see.', true); return; }
+      close(); botSend('fleet/action', { id: b.id, action: 'ban', days: days, reason: why.value }, 'Banned');
+    } }, 'Ban bot')));
+  }
+  function botCard(b) {
+    var B = state.bots, open = B.open === b.id;
+    var st = b.banned ? ['Banned', 'bad'] : b.paused !== null ? ['Paused', 'warn'] : b.online ? ['Online', 'ok'] : ['Offline', ''];
+    var sub = b.banned ? 'Reason: ' + b.banned.reason + ' · ' + (b.banned.until ? 'ends ' + when(b.banned.until) : 'forever')
+      : (b.v ? 'v' + b.v : 'version unknown') + ' · ' + (b.at ? 'seen ' + ago(b.at) : 'not seen yet');
+    var card = h('div', { class: 'bot-card' + (open ? ' open' : '') }, h('button', { type: 'button', class: 'bot-head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { B.open = open ? '' : b.id; load(false); } },
+      h('span', null, h('b', { text: b.label }), h('small', { text: sub })), h('span', { class: 'tag ' + st[1], text: st[0] })));
+    if (!open) return card;
+    function btn(label, fn, cls, off) { return h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), disabled: off, onclick: fn }, label); }
+    var old = !b.stamped;
+    function reasonFor(action, title, text, ok) { botAsk(title, text, 'reason', 'Reason the owner will see', ok, action === 'logout', function (v) { botSend('fleet/action', { id: b.id, action: action, reason: v.reason }, 'Done'); }); }
+    card.appendChild(h('p', { class: 'muted', text: 'Since ' + when(b.since) + (b.platform ? ' · ' + b.platform : '') + (b.mode ? ' · ' + b.mode : '') + (b.paused ? ' · paused: ' + b.paused : '') + (b.waiting ? ' · ' + b.waiting + ' waiting to reach the bot' : '') }));
+    if (old) card.appendChild(h('p', { class: 'note warn', text: 'This bot is on an old version. You can ban its number now. The other buttons work after it updates to 2.8.0.' }));
+    card.appendChild(h('div', { class: 'bot-acts' },
+      b.paused !== null ? btn('Resume', function () { botSend('fleet/action', { id: b.id, action: 'resume' }, 'Resumed'); }, '', old) : btn('Pause', function () { reasonFor('pause', 'Pause ' + b.label, 'The bot stops replying until you resume it.', 'Pause'); }, '', old),
+      btn('Log out', function () { reasonFor('logout', 'Log out ' + b.label, 'The bot disconnects from WhatsApp. The owner must pair again.', 'Log out'); }, '', old),
+      btn('Restart', function () { botSend('fleet/action', { id: b.id, action: 'restart' }, 'Restart sent'); }, '', old),
+      btn('Update', function () { botSend('fleet/action', { id: b.id, action: 'update' }, 'Update sent'); }, '', old),
+      btn('Message', function () { botAsk('Message ' + b.label, 'The owner gets this in WhatsApp.', 'text', 'Message', 'Send', false, function (v) { botSend('fleet/action', { id: b.id, action: 'message', text: v.text }, 'Message queued'); }); }, '', old),
+      b.banned ? btn('Unban', function () { botSend('fleet/action', { id: b.id, action: 'unban' }, 'Unbanned'); }) : btn('Ban', function () { banSheet(b); }, 'danger')));
+    if (b.history.length) card.appendChild(h('div', { class: 'bot-hist' }, h('small', { text: 'History' }), b.history.map(function (e) { return h('div', null, h('span', { text: e.what }), h('em', { text: ago(e.t) })); })));
+    return card;
+  }
+  function vBots() {
+    return api('GET', 'fleet').then(function (j) {
+      var B = state.bots, n = h('div');
+      n.appendChild(head('Bots', 'Deployed means seen in the last 30 days. Numbers are partly hidden because full numbers are never saved.', null));
+      n.appendChild(h('div', { class: 'bot-kpis' }, stat('Deployed', String(j.totals.deployed)), stat('Online now', String(j.totals.online), null, 'ok')));
+      if (j.stopAll) n.appendChild(h('div', { class: 'banner' }, 'All bots are paused. Reason: ' + j.stopAll.reason));
+      n.appendChild(h('div', { class: 'bot-top' },
+        h('button', { type: 'button', class: 'btn', onclick: function () { botAsk('Message all owners', 'Every bot on version 2.8.0 or newer gets this in WhatsApp.', 'text', 'Message', 'Send', false, function (v) { botSend('fleet/all', { action: 'message', text: v.text }, 'Message queued'); }); } }, 'Message all'),
+        j.stopAll ? h('button', { type: 'button', class: 'btn solid', onclick: function () { botSend('fleet/all', { action: 'resume' }, 'Bots resumed'); } }, 'Resume all')
+          : h('button', { type: 'button', class: 'btn danger', onclick: function () { botAsk('Stop all bots', 'Every bot on version 2.8.0 or newer is paused until you press Resume all.', 'reason', 'Reason owners will see', 'Stop all', true, function (v) { botSend('fleet/all', { action: 'stop', reason: v.reason }, 'All bots paused'); }); } }, 'Stop all')));
+      var list = h('div', { class: 'bot-list' });
+      var F = { all: function () { return true; }, online: function (b) { return b.online && !b.banned; }, offline: function (b) { return !b.online && !b.banned; }, paused: function (b) { return b.paused !== null; }, banned: function (b) { return !!b.banned; } };
+      function fill() {
+        clear(list);
+        var rows = j.bots.filter(function (b) { return F[B.f](b) && hit(b.label + ' v' + b.v + ' ' + b.platform, B.q); });
+        rows.slice(0, 100).forEach(function (b) { list.appendChild(botCard(b)); });
+        if (!rows.length) list.appendChild(h('p', { class: 'empty', text: j.bots.length ? 'Nothing matches.' : 'No bots yet. They appear after they connect.' }));
+        if (rows.length > 100) list.appendChild(h('p', { class: 'muted', text: 'Showing 100 of ' + rows.length + '. Search to narrow it down.' }));
+      }
+      n.appendChild(toolbar({ placeholder: 'Search number or version', q: B.q, chip: B.f, onQ: function (v) { B.q = v; fill(); }, onChip: function (v) { B.f = v; fill(); },
+        chips: [['all', 'All'], ['online', 'Online'], ['offline', 'Offline'], ['paused', 'Paused'], ['banned', 'Banned']].map(function (c) { return [c[0], c[1], j.bots.filter(F[c[0]]).length]; }) }));
+      fill(); n.appendChild(list);
       return n;
     });
   }

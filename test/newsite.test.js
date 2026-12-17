@@ -169,7 +169,7 @@ test('text pages: same wording as the live pages, new look, footer, no inline co
       assert.strictEqual((await fetch(t.base + '/new/' + n + '/')).status, 200);
     }
     const priv = await (await fetch(t.base + '/new/privacy')).text();
-    assert.ok(priv.includes('Last updated: 11 November 2026') && priv.includes('src="/doc.js"'));
+    assert.ok(priv.includes('Last updated: 18 December 2026') && priv.includes('src="/doc.js"'));
     const sup = await (await fetch(t.base + '/new/support')).text();
     for (const id of ['sb-pair', 'qs', 'qnone', 'faq']) assert.ok(sup.includes('id="' + id + '"'), 'support needs #' + id);
     assert.ok(sup.includes('src="/support.js"'));
