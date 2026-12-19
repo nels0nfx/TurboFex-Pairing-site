@@ -516,7 +516,7 @@
     var sub = b.banned ? 'Reason: ' + b.banned.reason + ' · ' + (b.banned.until ? 'ends ' + when(b.banned.until) : 'forever')
       : (b.v ? 'v' + b.v : 'version unknown') + ' · ' + (b.at ? 'seen ' + ago(b.at) : 'not seen yet');
     var card = h('div', { class: 'bot-card' + (open ? ' open' : '') }, h('button', { type: 'button', class: 'bot-head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { B.open = open ? '' : b.id; load(false); } },
-      h('span', null, h('b', { text: b.label }), h('small', { text: sub })), h('span', { class: 'tag ' + st[1], text: st[0] })));
+      h('span', null, h('b', { text: b.name || b.label }), h('small', { text: (b.name ? b.label + ' · ' : '') + sub })), h('span', { class: 'tag ' + st[1], text: st[0] })));
     if (!open) return card;
     function btn(label, fn, cls, off) { return h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), disabled: off, onclick: fn }, label); }
     var old = !b.stamped;
@@ -536,7 +536,7 @@
   function vBots() {
     return api('GET', 'fleet').then(function (j) {
       var B = state.bots, n = h('div');
-      n.appendChild(head('Bots', 'Deployed means seen in the last 30 days. Numbers are partly hidden because full numbers are never saved.', null));
+      n.appendChild(head('Bots', 'Deployed means seen in the last 30 days.', null));
       n.appendChild(h('div', { class: 'bot-kpis' }, stat('Deployed', String(j.totals.deployed)), stat('Online now', String(j.totals.online), null, 'ok')));
       if (j.stopAll) n.appendChild(h('div', { class: 'banner' }, 'All bots are paused. Reason: ' + j.stopAll.reason));
       n.appendChild(h('div', { class: 'bot-top' },
@@ -547,7 +547,7 @@
       var F = { all: function () { return true; }, online: function (b) { return b.online && !b.banned; }, offline: function (b) { return !b.online && !b.banned; }, paused: function (b) { return b.paused !== null; }, banned: function (b) { return !!b.banned; } };
       function fill() {
         clear(list);
-        var rows = j.bots.filter(function (b) { return F[B.f](b) && hit(b.label + ' v' + b.v + ' ' + b.platform, B.q); });
+        var rows = j.bots.filter(function (b) { return F[B.f](b) && hit(b.label + ' ' + (b.name || '') + ' v' + b.v + ' ' + b.platform, B.q); });
         rows.slice(0, 100).forEach(function (b) { list.appendChild(botCard(b)); });
         if (!rows.length) list.appendChild(h('p', { class: 'empty', text: j.bots.length ? 'Nothing matches.' : 'No bots yet. They appear after they connect.' }));
         if (rows.length > 100) list.appendChild(h('p', { class: 'muted', text: 'Showing 100 of ' + rows.length + '. Search to narrow it down.' }));

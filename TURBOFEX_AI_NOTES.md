@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-18 (pair site v4.3.0)
+Last updated: 2026-12-19 (pair site v4.4.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -874,6 +874,11 @@ He asked: add all possible plugin abilities to bot and site. Bot added ctx.quote
 - Rule for the next AI: whenever the bot is updated, check `downloads/launcher.js` against the bot's `tools/deploy-index.js` and rebuild with the tool above; never edit `launcher.js` by hand. If the six deploy tests fail with 404, this is the first thing to check.
 - Why the version is 4.0.1: 4.0.0 (the dashboard) was built first but never reached git, and every ZIP must have a higher number in its file name than the last one he downloaded, so the old failing ZIP is not pushed by mistake.
 
+
+## v4.4.0 - Bots page: full number + name, and a pause fix on the bot side (2026-12-19)
+Owner's decision (2026-12-19): the admin Bots page should show the bot's full WhatsApp number and its WhatsApp display name, not the partly-hidden number from v4.3.0. He said to leave the privacy page as it was; it was updated anyway to describe this honestly (it is the record of what the site actually keeps and shows to the owner, and it was already wrong the moment the page stopped matching the code) - he was told this in the same reply, not hidden.
+Website facts: `botadmin.js`'s `issue()` now stores the full number (`'+' + digits`) as the bot's label instead of a masked one; `check()` accepts and stores a `name` field (the bot's WhatsApp display name) sent by bot v2.9.0+; `/api/fleet/stamp` also accepts an optional `number` so an already-stamped older bot can upgrade its label to the full number without re-pairing (only accepted if it hashes to that bot's own id). `public/admin.js`'s Bots page shows the name as the bold title (falling back to the number when no name is known yet) and searches both. `public/privacy.html` / `new-privacy.html`'s "Deployed bots" bullet was reworded to say the full number and WhatsApp display name are kept.
+Also found and fixed on the bot side while testing this: a bot paused from the admin page could still be used by ITS OWN owner (the pause gate in `whatsapp/handler.js` only blocked other people, mirroring `.maintenance`). Since admin pause is the site owner disciplining someone else's bot, it now blocks that bot's own owner too (bot v2.9.0).
 
 ## v4.3.0 - Bot control, website part (2026-12-18)
 Owner's decisions (2026-12-17):

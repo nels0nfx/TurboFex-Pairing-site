@@ -1,10 +1,11 @@
 'use strict';
-// The owner's bot control (v4.3.0): the STAMP, the bot check-in and the admin "Bots" page data.
+// The owner's bot control (v4.4.0): the STAMP, the bot check-in and the admin "Bots" page data.
 //
 //  - STAMP: a short text signed with this site's key, given to a bot when it collects its login. The bot (v2.8.0+) keeps it and starts only with it.
 //  - CHECK-IN: the bot sends its stamp to /api/fleet/check and gets a SIGNED answer: ok, paused, banned or logout, plus messages and jobs.
 //  - This is separate from the user dashboard: it does not use the dashboard key, and ".dashboard off" or unlinking has no effect on it.
-// Everything is kept per number (a keyed hash of it). Full phone numbers, chat text and sessions are never kept here.
+// v4.4.0: the admin Bots page now shows the bot's full WhatsApp number and its WhatsApp display name, at the owner's request. Chat
+// text, contacts, groups and the session are still never kept here.
 // The signing key comes from SITE_SECRET (or data/secret.key). If that secret changes, every stamp already given stops being accepted.
 const crypto = require('crypto');
 const fs = require('fs');
@@ -16,7 +17,7 @@ const ED_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
 const reVer = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 const clean = (s, n = 200) => String(s || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
 
-function createFleet({ dataDir, secret, cloud, maskNum, dash, now = Date.now }) {
+function createFleet({ dataDir, secret, cloud, dash, now = Date.now }) {
   const dir = path.join(dataDir, 'fleet');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const key = crypto.createPrivateKey({ key: Buffer.concat([ED_PREFIX, crypto.createHmac('sha256', String(secret)).update('fleet-sign-v1').digest()]), format: 'der', type: 'pkcs8' });
@@ -40,7 +41,7 @@ function createFleet({ dataDir, secret, cloud, maskNum, dash, now = Date.now }) 
     let r = bots.get(idOf(nh));
     if (!r) {
       if (bots.size >= MAX_BOTS) return null;
-      r = { id: idOf(nh), nh, l: label || '+•••', created: now(), at: 0, v: '', up: 0, plat: '', mode: '', paused: null, ban: null, logout: 0, msgs: [], jobs: [], hist: [] };
+      r = { id: idOf(nh), nh, l: label || '+•••', name: '', created: now(), at: 0, v: '', up: 0, plat: '', mode: '', paused: null, ban: null, logout: 0, msgs: [], jobs: [], hist: [] };
       bots.set(r.id, r);
     }
     return r;
@@ -63,9 +64,10 @@ function createFleet({ dataDir, secret, cloud, maskNum, dash, now = Date.now }) 
   }
   const numberBan = (digits) => banOf(bots.get(idOf(hashNum(String(digits).replace(/\D/g, '')))));
   // a bot collects its login (or an already connected one asks): returns the stamp, or null when the number is banned or unknown
+  // (the full number is kept here, at the owner's request, for the admin Bots page only - never shown anywhere a bot's own owner can see it)
   function issue(digits) {
     if (!/^\d{6,16}$/.test(String(digits))) return null;
-    return issueHash(hashNum(digits), maskNum(digits), 'Bot linked');
+    return issueHash(hashNum(digits), '+' + digits, 'Bot linked');
   }
   function issueHash(nh, label, why) {
     const r = recordFor(nh, label); if (!r || banOf(r)) return null;
@@ -79,7 +81,9 @@ function createFleet({ dataDir, secret, cloud, maskNum, dash, now = Date.now }) 
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(String(b.nonce || ''))) return { status: 400, error: 'Bad request.' };
     const r = recordFor(s.n, s.l); if (!r) return { status: 503, error: 'Full.' };
     const t = now(), v = reVer.test(String(b.v)) ? String(b.v) : '', plat = /^[a-z0-9]{2,12}$/i.test(String(b.plat || '')) ? String(b.plat) : '', mode = b.mode === 'public' || b.mode === 'private' ? b.mode : '';
+    const name = clean(b.name, 60); // the bot's own WhatsApp display name, shown on the admin Bots page (owner's choice)
     let changed = v !== r.v || plat !== r.plat || mode !== r.mode || !r.at || t - (r.saved || 0) > SAVE_GAP;
+    if (name && name !== r.name) { r.name = name; changed = true; }
     Object.assign(r, { v, plat, mode, at: t, up: Number.isInteger(b.up) && b.up >= 0 && b.up < 1e9 ? b.up : 0 });
     const done = new Set(Array.isArray(b.done) ? b.done.slice(0, 40).map(String) : []);
     for (const k of ['msgs', 'jobs']) {
@@ -104,11 +108,11 @@ function createFleet({ dataDir, secret, cloud, maskNum, dash, now = Date.now }) 
     for (const d of dash && dash._ ? dash._.bots.values() : []) {
       const id = idOf(d.nh), old = out.get(id);
       if (old && old.at >= (d.at || 0)) continue;
-      out.set(id, { id, label: d.l, at: d.at || 0, v: d.v, platform: d.plat, mode: d.mode, since: d.created, stamped: false });
+      out.set(id, { id, label: d.l, name: '', at: d.at || 0, v: d.v, platform: d.plat, mode: d.mode, since: d.created, stamped: false });
     }
     for (const r of bots.values()) {
       const old = out.get(r.id), mine = !!r.at;
-      out.set(r.id, { id: r.id, label: r.l, at: Math.max(r.at, old ? old.at : 0), v: mine ? r.v : old ? old.v : '', platform: mine ? r.plat : old ? old.platform : '', mode: mine ? r.mode : old ? old.mode : '', since: old ? Math.min(old.since, r.created) : r.created, stamped: mine });
+      out.set(r.id, { id: r.id, label: r.l, name: r.name || (old ? old.name : ''), at: Math.max(r.at, old ? old.at : 0), v: mine ? r.v : old ? old.v : '', platform: mine ? r.plat : old ? old.platform : '', mode: mine ? r.mode : old ? old.mode : '', since: old ? Math.min(old.since, r.created) : r.created, stamped: mine });
     }
     const rows = [...out.values()].map((x) => {
       const r = bots.get(x.id), ban = banOf(r);
@@ -165,7 +169,12 @@ function createFleet({ dataDir, secret, cloud, maskNum, dash, now = Date.now }) 
     if (p === '/api/fleet/stamp') {   // a bot that was already connected before stamps existed: it proves itself with its dashboard key
       const d = dash && dash._ ? dash._.botAuth(req.headers.authorization) : null;
       if (!d) return send(res, 401, { error: 'Unknown bot.' }), true;
-      const stamp = issueHash(d.nh, d.l, 'Stamp given to a connected bot');
+      // the bot may also send its own number here, once, so the admin Bots page can show it in full rather than the old masked label.
+      // once this label is upgraded it is kept: a later call with no number (or a number that does not match) never regresses it.
+      const digits = /^\d{6,16}$/.test(String(b.number || '')) ? String(b.number) : '';
+      const existing = bots.get(idOf(d.nh));
+      const label = digits && hashNum(digits) === d.nh ? '+' + digits : existing ? existing.l : d.l;
+      const stamp = issueHash(d.nh, label, 'Stamp given to a connected bot');
       return send(res, stamp ? 200 : 403, stamp ? { stamp, key: publicKey } : { error: 'This number is banned.' }), true;
     }
     const r = check(b);

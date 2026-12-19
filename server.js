@@ -126,7 +126,7 @@ const store = makeStore({
     defaults: { pair: pairLimit, number: Number(env.NUMBER_LIMIT) || 5, maxJobs },
   });
   const dash = opts.dash || createDash({ env, dataDir, secret, cloud, events, maskNum: admin.maskNum });   // user accounts and the dashboard (see dash.js)
-  const fleet = createFleet({ dataDir, secret, cloud, maskNum: admin.maskNum, dash });   // the owner's bot control (see botadmin.js)
+  const fleet = createFleet({ dataDir, secret, cloud, dash });   // the owner's bot control (see botadmin.js)
   // with a signing key on this site the Plugins page reads the store straight from here (no GitHub, nothing to push)
   const registry = opts.registry || (devcentre.autoOn
     ? createRegistry({ env: { ...env, REGISTRY_URL: 'local:///', REGISTRY_PUBLIC_KEY: devcentre.signingPublicKey }, fetcher: async (url) => { const b = devcentre.registryFile(String(url).slice('local:///'.length)); if (!b) throw new Error('status 404'); return b; } })

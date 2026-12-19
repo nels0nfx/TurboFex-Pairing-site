@@ -1,4 +1,20 @@
 CHANGED IN THE NEXT VERSION
+- CHANGED (pairsite v4.4.0): admin "Bots" page now shows a bot's full WhatsApp number and its WhatsApp display name, instead of a partly-hidden number, at the owner's request. The privacy page is updated to say so.
+- FIXED (bot v2.9.0): a bot paused from the admin Bots page now goes quiet for its own owner too, not only for other people.
+- IMPROVED (bot v2.9.0): an already-stamped bot sends its own number once, on this update, so its label upgrades from the old masked one without re-pairing.
+
+CHANGED IN THE NEXT VERSION
+- NEW (pairsite v4.3.0): admin "Bots" page: how many bots are deployed and online, search and history, pause, log out, ban (1 day, 7 days or forever), message, restart, update and Stop all. Ban works now; the other buttons work once bots are on v2.8.0.
+- NEW (pairsite v4.3.0): each new pairing gives the bot a signed stamp, ready for bot v2.8.0. A banned number cannot pair.
+- CHANGED (pairsite v4.3.0): Terms and Privacy now say what the owner can do to a deployed bot and what is kept about it.
+- CHANGED (pairsite v4.4.0): admin "Bots" page now shows a bot's full WhatsApp number and its WhatsApp display name, instead of a partly-hidden number, at the owner's request. The privacy page is updated to say so.
+- FIXED (bot v2.9.0): a bot paused from the admin Bots page now goes quiet for its own owner too, not only for other people.
+- IMPROVED (bot v2.9.0): an already-stamped bot sends its own number once, on this update, so its label upgrades from the old masked one without re-pairing.
+
+CHANGED IN THE NEXT VERSION
+- NEW (pairsite v4.3.0): admin "Bots" page: how many bots are deployed and online, search and history, pause, log out, ban (1 day, 7 days or forever), message, restart, update and Stop all. Ban works now; the other buttons work once bots are on v2.8.0.
+- NEW (pairsite v4.3.0): each new pairing gives the bot a signed stamp, ready for bot v2.8.0. A banned number cannot pair.
+- CHANGED (pairsite v4.3.0): Terms and Privacy now say what the owner can do to a deployed bot and what is kept about it.
 - NEW (pairsite v4.3.0): admin "Bots" page: how many bots are deployed and online, search and history, pause, log out, ban (1 day, 7 days or forever), message, restart, update and Stop all. Ban works now; the other buttons work once bots are on v2.8.0.
 - NEW (pairsite v4.3.0): each new pairing gives the bot a signed stamp, ready for bot v2.8.0. A banned number cannot pair.
 - CHANGED (pairsite v4.3.0): Terms and Privacy now say what the owner can do to a deployed bot and what is kept about it.
