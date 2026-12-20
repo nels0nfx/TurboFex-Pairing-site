@@ -510,49 +510,78 @@
       close(); botSend('fleet/action', { id: b.id, action: 'ban', days: days, reason: why.value }, 'Banned');
     } }, 'Ban bot')));
   }
+  // small bv2-scoped search + segmented filter, local to the Bots page only (same callback contract as toolbar())
+  function bv2Toolbar(o) {
+    var box = h('div', { class: 'bv2-toolbar' });
+    var q = h('input', { type: 'search', class: 'bv2-input', placeholder: o.placeholder || 'Search', 'aria-label': o.placeholder || 'Search', value: o.q || '', autocomplete: 'off', spellcheck: 'false', maxlength: 60 });
+    q.addEventListener('input', function () { o.onQ(q.value); });
+    box.appendChild(h('div', { class: 'bv2-search' }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round' })), q));
+    if (o.chips) {
+      var cw = h('div', { class: 'bv2-seg', role: 'group', 'aria-label': 'Filter' });
+      var draw = function (cur) { clear(cw); o.chips.forEach(function (c) { cw.appendChild(h('button', { type: 'button', class: 'bv2-segbtn', 'aria-pressed': c[0] === cur ? 'true' : 'false', onclick: function () { o.onChip(c[0]); draw(c[0]); } }, c[1] + ' (' + c[2] + ')')); }); };
+      draw(o.chip); box.appendChild(cw);
+    }
+    return box;
+  }
   function botCard(b) {
     var B = state.bots, open = B.open === b.id;
-    var st = b.banned ? ['Banned', 'bad'] : b.paused !== null ? ['Paused', 'warn'] : b.online ? ['Online', 'ok'] : ['Offline', ''];
+    var st = b.banned ? ['Banned', 'bad'] : b.paused !== null ? ['Paused', 'warn'] : b.online ? ['Online', ''] : ['Offline', 'off'];
     var sub = b.banned ? 'Reason: ' + b.banned.reason + ' · ' + (b.banned.until ? 'ends ' + when(b.banned.until) : 'forever')
       : (b.v ? 'v' + b.v : 'version unknown') + ' · ' + (b.at ? 'seen ' + ago(b.at) : 'not seen yet');
-    var card = h('div', { class: 'bot-card' + (open ? ' open' : '') }, h('button', { type: 'button', class: 'bot-head', 'aria-expanded': open ? 'true' : 'false', onclick: function () { B.open = open ? '' : b.id; load(false); } },
-      h('span', null, h('b', { text: b.name || b.label }), h('small', { text: (b.name ? b.label + ' · ' : '') + sub })), h('span', { class: 'tag ' + st[1], text: st[0] })));
+    var tileCls = b.banned ? 'c-bad' : b.paused !== null ? 'c-amber' : b.online ? 'c-vio' : 'c-cyan';
+    var card = h('div', { class: 'bv2-card' + (open ? ' open' : '') },
+      h('button', { type: 'button', class: 'bv2-head-row', 'aria-expanded': open ? 'true' : 'false', onclick: function () { B.open = open ? '' : b.id; load(false); } },
+        h('span', { class: 'bv2-tilei ' + tileCls }, icon('bots', 20)),
+        h('span', { class: 'bv2-grow' }, h('span', { class: 'bv2-name', text: b.name || b.label }), h('span', { class: 'bv2-state', text: (b.name ? b.label + ' · ' : '') + sub })),
+        h('span', { class: 'bv2-pill' + (st[1] ? ' ' + st[1] : ''), text: st[0] }, h('i', { class: 'bv2-dot' + (st[0] === 'Online' ? ' on' : '') }))));
     if (!open) return card;
-    function btn(label, fn, cls, off) { return h('button', { type: 'button', class: 'btn' + (cls ? ' ' + cls : ''), disabled: off, onclick: fn }, label); }
+    var body = h('div', { class: 'bv2-body' });
+    function btn(label, fn, cls, off) { return h('button', { type: 'button', class: 'bv2-btn' + (cls ? ' ' + cls : ''), disabled: off, onclick: fn }, label); }
     var old = !b.stamped;
     function reasonFor(action, title, text, ok) { botAsk(title, text, 'reason', 'Reason the owner will see', ok, action === 'logout', function (v) { botSend('fleet/action', { id: b.id, action: action, reason: v.reason }, 'Done'); }); }
-    card.appendChild(h('p', { class: 'muted', text: 'Since ' + when(b.since) + (b.platform ? ' · ' + b.platform : '') + (b.mode ? ' · ' + b.mode : '') + (b.paused ? ' · paused: ' + b.paused : '') + (b.waiting ? ' · ' + b.waiting + ' waiting to reach the bot' : '') }));
-    if (old) card.appendChild(h('p', { class: 'note warn', text: 'This bot is on an old version. You can ban its number now. The other buttons work after it updates to 2.8.0.' }));
-    card.appendChild(h('div', { class: 'bot-acts' },
-      b.paused !== null ? btn('Resume', function () { botSend('fleet/action', { id: b.id, action: 'resume' }, 'Resumed'); }, '', old) : btn('Pause', function () { reasonFor('pause', 'Pause ' + b.label, 'The bot stops replying until you resume it.', 'Pause'); }, '', old),
+    body.appendChild(h('div', { class: 'bv2-facts' },
+      h('div', null, h('span', { text: 'Since' }), h('b', { text: when(b.since) })),
+      h('div', null, h('span', { text: 'Platform' }), h('b', { text: b.platform || '—' })),
+      h('div', null, h('span', { text: 'Mode' }), h('b', { text: b.mode || '—' })),
+      b.paused ? h('div', null, h('span', { text: 'Paused' }), h('b', { text: b.paused })) : null,
+      b.waiting ? h('div', null, h('span', { text: 'Waiting' }), h('b', { text: b.waiting + ' to reach the bot' })) : null));
+    if (old) body.appendChild(h('p', { class: 'bv2-note warn', text: 'This bot is on an old version. You can ban its number now. The other buttons work after it updates to 2.8.0.' }));
+    body.appendChild(h('div', { class: 'bv2-acts' },
+      b.paused !== null ? btn('Resume', function () { botSend('fleet/action', { id: b.id, action: 'resume' }, 'Resumed'); }, 'main', old) : btn('Pause', function () { reasonFor('pause', 'Pause ' + b.label, 'The bot stops replying until you resume it.', 'Pause'); }, '', old),
       btn('Log out', function () { reasonFor('logout', 'Log out ' + b.label, 'The bot disconnects from WhatsApp. The owner must pair again.', 'Log out'); }, '', old),
       btn('Restart', function () { botSend('fleet/action', { id: b.id, action: 'restart' }, 'Restart sent'); }, '', old),
       btn('Update', function () { botSend('fleet/action', { id: b.id, action: 'update' }, 'Update sent'); }, '', old),
       btn('Message', function () { botAsk('Message ' + b.label, 'The owner gets this in WhatsApp.', 'text', 'Message', 'Send', false, function (v) { botSend('fleet/action', { id: b.id, action: 'message', text: v.text }, 'Message queued'); }); }, '', old),
-      b.banned ? btn('Unban', function () { botSend('fleet/action', { id: b.id, action: 'unban' }, 'Unbanned'); }) : btn('Ban', function () { banSheet(b); }, 'danger')));
-    if (b.history.length) card.appendChild(h('div', { class: 'bot-hist' }, h('small', { text: 'History' }), b.history.map(function (e) { return h('div', null, h('span', { text: e.what }), h('em', { text: ago(e.t) })); })));
+      b.banned ? btn('Unban', function () { botSend('fleet/action', { id: b.id, action: 'unban' }, 'Unbanned'); }) : btn('Ban', function () { banSheet(b); }, 'bad')));
+    if (b.history.length) body.appendChild(h('div', { class: 'bv2-hist' }, h('small', { text: 'History' }), b.history.map(function (e) { return h('div', null, h('b', { text: e.what }), h('em', { text: ago(e.t) })); })));
+    card.appendChild(body);
     return card;
   }
   function vBots() {
     return api('GET', 'fleet').then(function (j) {
-      var B = state.bots, n = h('div');
-      n.appendChild(head('Bots', 'Deployed means seen in the last 30 days.', null));
-      n.appendChild(h('div', { class: 'bot-kpis' }, stat('Deployed', String(j.totals.deployed)), stat('Online now', String(j.totals.online), null, 'ok')));
-      if (j.stopAll) n.appendChild(h('div', { class: 'banner' }, 'All bots are paused. Reason: ' + j.stopAll.reason));
-      n.appendChild(h('div', { class: 'bot-top' },
-        h('button', { type: 'button', class: 'btn', onclick: function () { botAsk('Message all owners', 'Every bot on version 2.8.0 or newer gets this in WhatsApp.', 'text', 'Message', 'Send', false, function (v) { botSend('fleet/all', { action: 'message', text: v.text }, 'Message queued'); }); } }, 'Message all'),
-        j.stopAll ? h('button', { type: 'button', class: 'btn solid', onclick: function () { botSend('fleet/all', { action: 'resume' }, 'Bots resumed'); } }, 'Resume all')
-          : h('button', { type: 'button', class: 'btn danger', onclick: function () { botAsk('Stop all bots', 'Every bot on version 2.8.0 or newer is paused until you press Resume all.', 'reason', 'Reason owners will see', 'Stop all', true, function (v) { botSend('fleet/all', { action: 'stop', reason: v.reason }, 'All bots paused'); }); } }, 'Stop all')));
-      var list = h('div', { class: 'bot-list' });
+      var B = state.bots, n = h('div', { class: 'bv2' });
+      n.appendChild(h('div', { class: 'bv2-head' }, h('div', { class: 'bv2-eyebrow', text: 'Operate' }), h('h1', { class: 'bv2-h1', text: 'Bots' }), h('p', { class: 'bv2-lead', text: 'Deployed means seen in the last 30 days.' })));
+      if (j.stopAll) n.appendChild(h('div', { class: 'bv2-banner' }, 'All bots are paused. Reason: ' + j.stopAll.reason));
+      var paused = j.bots.filter(function (b) { return b.paused !== null; }).length, banned = j.bots.filter(function (b) { return b.banned; }).length;
+      n.appendChild(h('div', { class: 'bv2-stats' },
+        h('div', { class: 'bv2-stat c-vio' }, icon('bots', 20), h('span', { text: 'Deployed' }), h('b', { text: String(j.totals.deployed) })),
+        h('div', { class: 'bv2-stat c-cyan' }, icon('bots', 20), h('span', { text: 'Online now' }), h('b', { text: String(j.totals.online) })),
+        h('div', { class: 'bv2-stat c-amber' }, icon('bots', 20), h('span', { text: 'Paused' }), h('b', { text: String(paused) })),
+        h('div', { class: 'bv2-stat c-bad' }, icon('bots', 20), h('span', { text: 'Banned' }), h('b', { text: String(banned) }))));
+      n.appendChild(h('div', { class: 'bv2-btns' },
+        h('button', { type: 'button', class: 'bv2-btn', onclick: function () { botAsk('Message all owners', 'Every bot on version 2.8.0 or newer gets this in WhatsApp.', 'text', 'Message', 'Send', false, function (v) { botSend('fleet/all', { action: 'message', text: v.text }, 'Message queued'); }); } }, 'Message all'),
+        j.stopAll ? h('button', { type: 'button', class: 'bv2-btn main', onclick: function () { botSend('fleet/all', { action: 'resume' }, 'Bots resumed'); } }, 'Resume all')
+          : h('button', { type: 'button', class: 'bv2-btn bad', onclick: function () { botAsk('Stop all bots', 'Every bot on version 2.8.0 or newer is paused until you press Resume all.', 'reason', 'Reason owners will see', 'Stop all', true, function (v) { botSend('fleet/all', { action: 'stop', reason: v.reason }, 'All bots paused'); }); } }, 'Stop all')));
+      var list = h('div', { class: 'bv2-list' });
       var F = { all: function () { return true; }, online: function (b) { return b.online && !b.banned; }, offline: function (b) { return !b.online && !b.banned; }, paused: function (b) { return b.paused !== null; }, banned: function (b) { return !!b.banned; } };
       function fill() {
         clear(list);
         var rows = j.bots.filter(function (b) { return F[B.f](b) && hit(b.label + ' ' + (b.name || '') + ' v' + b.v + ' ' + b.platform, B.q); });
         rows.slice(0, 100).forEach(function (b) { list.appendChild(botCard(b)); });
-        if (!rows.length) list.appendChild(h('p', { class: 'empty', text: j.bots.length ? 'Nothing matches.' : 'No bots yet. They appear after they connect.' }));
-        if (rows.length > 100) list.appendChild(h('p', { class: 'muted', text: 'Showing 100 of ' + rows.length + '. Search to narrow it down.' }));
+        if (!rows.length) list.appendChild(h('p', { class: 'bv2-empty', text: j.bots.length ? 'Nothing matches.' : 'No bots yet. They appear after they connect.' }));
+        if (rows.length > 100) list.appendChild(h('p', { class: 'bv2-more', text: 'Showing 100 of ' + rows.length + '. Search to narrow it down.' }));
       }
-      n.appendChild(toolbar({ placeholder: 'Search number or version', q: B.q, chip: B.f, onQ: function (v) { B.q = v; fill(); }, onChip: function (v) { B.f = v; fill(); },
+      n.appendChild(bv2Toolbar({ placeholder: 'Search number or version', q: B.q, chip: B.f, onQ: function (v) { B.q = v; fill(); }, onChip: function (v) { B.f = v; fill(); },
         chips: [['all', 'All'], ['online', 'Online'], ['offline', 'Offline'], ['paused', 'Paused'], ['banned', 'Banned']].map(function (c) { return [c[0], c[1], j.bots.filter(F[c[0]]).length]; }) }));
       fill(); n.appendChild(list);
       return n;

@@ -1,0 +1,92 @@
+/* Bots page v2 look (new). Only the Bots section (.bv2) uses this -- every other admin page keeps admin3/4/5.css untouched.
+   Colours and components are copied from the site's own tf2.css / dashboard.css ("the real dashboard"), just renamed bv2-*
+   and scoped under .bv2 instead of #dash, so nothing here can leak into or be affected by the rest of the admin app. */
+.bv2 {
+  --s1: #0d0d10; --s2: #141418; --s3: #1b1b21;
+  --w: 255 255 255; --bgc: 5 5 6;
+  --line: rgb(var(--w) / .07); --line2: rgb(var(--w) / .13);
+  --t: #f4f4f6; --b: #b9b9c2; --m: #8a8a95; --d: #7c7c88;
+  --acc: 139 124 255; --ok: 52 211 153; --warn: 245 166 35; --bad: 248 113 113;
+  --vio: 139 124 255; --sky: 96 165 250; --cyan: 34 211 238; --pink: 244 114 182; --fuc: 217 119 255;
+  --brand: #6c5ce7; --brand2: #7a6cf0; --btn: var(--brand); --btn2: var(--brand2);
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Roboto Mono", monospace;
+  color: var(--b);
+}
+:root[data-theme="light"] .bv2 {
+  --s1: #ffffff; --s2: #f0f0f5; --s3: #e6e6ee;
+  --w: 20 20 40; --bgc: 246 246 249;
+  --t: #14141b; --b: #464653; --m: #62626f; --d: #70707e;
+  --acc: 108 92 231; --vio: 108 92 231; --sky: 37 99 235; --cyan: 14 116 144; --pink: 219 39 119; --fuc: 168 85 247;
+  --ok: 4 120 87; --warn: 180 83 9; --bad: 200 30 30;
+}
+.bv2 .c-vio { --c: var(--vio); } .bv2 .c-cyan { --c: var(--cyan); } .bv2 .c-amber { --c: var(--warn); } .bv2 .c-bad { --c: var(--bad); }
+
+/* header */
+.bv2-eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--m); }
+.bv2-h1 { font-size: 22px; font-weight: 700; color: var(--t); margin: 4px 0 0; }
+.bv2-lead { font-size: 13.5px; color: var(--m); margin: 4px 0 0; }
+.bv2-head { margin: 0 0 18px; }
+
+.bv2-banner { border: 1px solid rgb(var(--warn) / .4); background: rgb(var(--warn) / .1); color: var(--t); border-radius: 14px; padding: 12px 14px; font-size: 13.5px; margin: 0 0 14px; }
+
+/* stat tiles */
+.bv2-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
+@media (min-width: 640px) { .bv2-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.bv2-stat { min-width: 0; padding: 13px; border-radius: 18px; border: 1px solid var(--line2); background: var(--s1); }
+.bv2-stat svg { display: block; width: 20px; height: 20px; margin-bottom: 8px; color: rgb(var(--c)); }
+.bv2-stat span { display: block; font-size: 12px; color: var(--m); }
+.bv2-stat b { display: block; font-size: 19px; color: var(--t); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* top action buttons */
+.bv2-btns { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+.bv2-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--line2); background: var(--s2); color: var(--t); font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; transition: transform .12s, background-color .18s; }
+.bv2-btn:active { transform: scale(.98); }
+.bv2-btn.main { background: var(--btn); border-color: transparent; color: #fff; }
+.bv2-btn.main:hover { background: var(--btn2); }
+.bv2-btn.bad { background: rgb(var(--bad) / .1); border-color: rgb(var(--bad) / .45); color: rgb(var(--bad)); }
+.bv2-btn[disabled] { opacity: .5; cursor: default; transform: none; }
+
+/* search + filter */
+.bv2-toolbar { margin: 0 0 14px; }
+.bv2-search { position: relative; margin: 0 0 10px; }
+.bv2-search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; color: var(--d); pointer-events: none; }
+.bv2-input { width: 100%; height: 46px; border-radius: 14px; border: 1px solid var(--line2); background: var(--s2); color: var(--t); font-size: 14.5px; padding: 0 14px 0 40px; font-family: inherit; }
+.bv2-input:focus-visible { outline: none; border-color: rgb(var(--acc)); box-shadow: 0 0 0 3px rgb(var(--acc) / .18); }
+.bv2-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); overflow-x: auto; }
+.bv2-segbtn { height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--m); font-size: 12.5px; cursor: pointer; font-family: inherit; white-space: nowrap; padding: 0 6px; }
+.bv2-segbtn[aria-pressed="true"] { background: var(--s1); color: var(--t); font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--acc) / .5) inset; }
+
+/* bot cards */
+.bv2-list { display: flex; flex-direction: column; gap: 10px; }
+.bv2-card { border: 1px solid var(--line2); background: var(--s1); border-radius: 20px; overflow: hidden; }
+.bv2-head-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.bv2-tilei { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 13px; color: rgb(var(--c)); background: rgb(var(--c) / .14); border: 1px solid rgb(var(--c) / .3); }
+.bv2-tilei svg { width: 20px; height: 20px; }
+.bv2-grow { flex: 1; min-width: 0; }
+.bv2-name { color: var(--t); font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv2-state { font-size: 12.5px; color: var(--m); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv2-pill { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; flex: none; color: rgb(var(--ok)); background: rgb(var(--ok) / .13); border: 1px solid rgb(var(--ok) / .3); }
+.bv2-pill.warn { color: rgb(var(--warn)); background: rgb(var(--warn) / .13); border-color: rgb(var(--warn) / .3); }
+.bv2-pill.bad { color: rgb(var(--bad)); background: rgb(var(--bad) / .13); border-color: rgb(var(--bad) / .3); }
+.bv2-pill.off { color: var(--d); background: var(--s2); border-color: var(--line2); }
+.bv2-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: 0 0 7px; }
+@media (prefers-reduced-motion: no-preference) { .bv2-dot.on { animation: bv2Pulse 2.4s ease-in-out infinite; } }
+@keyframes bv2Pulse { 0%, 100% { box-shadow: 0 0 0 3px rgb(var(--ok) / .2); } 50% { box-shadow: 0 0 0 6px rgb(var(--ok) / .08); } }
+
+.bv2-body { padding: 0 16px 16px; border-top: 1px solid var(--line); }
+.bv2-note { font-size: 13px; color: var(--m); margin: 12px 0 0; }
+.bv2-note.warn { color: rgb(var(--warn)); }
+.bv2-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 12px 0 0; }
+.bv2-facts div { background: var(--s2); border-radius: 14px; padding: 9px 11px; min-width: 0; }
+.bv2-facts span { display: block; font-size: 11px; color: var(--d); }
+.bv2-facts b { display: block; font-size: 13.5px; color: var(--t); font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv2-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+.bv2-acts .bv2-btn { flex: 1 1 110px; min-height: 40px; }
+.bv2-hist { margin: 14px 0 0; border-top: 1px solid var(--line); padding-top: 10px; }
+.bv2-hist small { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--d); margin: 0 0 6px; }
+.bv2-hist div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 13px; color: var(--m); border-top: 1px solid var(--line); }
+.bv2-hist div:first-of-type { border-top: 0; }
+.bv2-hist b { color: var(--t); font-weight: 500; }
+.bv2-hist em { font-style: normal; color: var(--d); white-space: nowrap; }
+.bv2-empty { text-align: center; padding: 28px 18px; color: var(--m); font-size: 13.5px; border: 1px solid var(--line2); border-radius: 20px; background: var(--s1); }
+.bv2-more { text-align: center; padding: 10px; color: var(--m); font-size: 13px; }
