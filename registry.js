@@ -13,8 +13,8 @@ const PERMS = {
   storage: ['low', 'Keep its own small saved notes'],
   'group.read': ['low', 'See the group name and how many members and admins it has'],
   'chat.react': ['low', 'React to the message that used it with an emoji'],
-  'media.send': ['low', 'Send pictures, stickers and files in the chat where it is used'],
-  'media.convert': ['medium', 'Turn pictures into stickers and audio into small MP3 files (uses a little of the bot\'s power, a few times a minute)'],
+  'media.send': ['low', 'Send pictures, stickers, videos and files in the chat where it is used'],
+  'media.convert': ['medium', 'Turn pictures, videos and words into stickers and audio into small MP3 files (uses a little of the bot\'s power, a few times a minute)'],
   schedule: ['medium', 'Run by itself on a timer'],
   'owner.notify': ['medium', 'Send the bot owner a short message now and then'],
   network: ['medium', 'Connect to the internet (only the sites it lists)'],
@@ -23,9 +23,13 @@ const PERMS = {
   'group.manage': ['high', 'Remove members, open or close the group, rename it and change its description (only where the bot is an admin, never the owner or an admin)'],
   'user.dm': ['medium', 'Send a private message to the person who used one of its commands (a few an hour, never to anyone else)'],
   'group.members': ['medium', 'See the list of members of the group it is used in and who is an admin (no phone numbers)'],
-  'media.read': ['medium', 'Read the picture, sticker, audio or short video that a command was used on (up to 2 MB, a few a minute)'],
+  'media.read': ['medium', 'Read the picture, sticker, audio or short video that a command was used on (up to 4 MB, a few a minute)'],
   'group.invite': ['high', 'Get the group invite link (only through a command used by a group admin, where the bot is an admin)'],
   'group.admins': ['high', 'Make a member an admin or take admin away (only through a command used by a group admin, where the bot is an admin; never the owner or the group creator)'],
+  'group.moderate': ['high', 'Delete the message it is answering in a group (only where the bot is an admin, never a message of the owner or an admin)'],
+  'events.reactions': ['medium', 'Know when someone reacts to a message in the groups where it is allowed'],
+  'ai.use': ['medium', 'Ask the bot\'s AI questions (uses the owner\'s AI allowance, a few a minute)'],
+  'bot.commands': ['medium', 'Run harmless bot commands such as lookups and games'],
 };
 const semverCmp = (a, b) => { const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -47,7 +51,7 @@ function makeView(index) {
     const version = versions[versions.length - 1]; const e = p.versions[version] || {};
     out.push({
       id, name: str(p.name, 40) || id, description: str(p.description, 200), author: str(p.author, 60), version, publishedAt: str(e.publishedAt, 40),
-      permissions: (Array.isArray(e.permissions) ? e.permissions : []).slice(0, 12).map((k) => ({ key: str(k, 30), risk: (PERMS[k] || ['medium'])[0], text: (PERMS[k] || [0, 'Another permission'])[1] })),
+      permissions: (Array.isArray(e.permissions) ? e.permissions : []).slice(0, 32).map((k) => ({ key: str(k, 30), risk: (PERMS[k] || ['medium'])[0], text: (PERMS[k] || [0, 'Another permission'])[1] })),
       history: versions.slice().reverse().slice(0, 10).map((v) => ({ version: v, publishedAt: str((p.versions[v] || {}).publishedAt, 40) })),
       domains: (Array.isArray(e.domains) ? e.domains : []).slice(0, 10).map((d) => str(d, 80)).filter(Boolean),
       docs: { readme: reSha.test(e.readmeSha), changelog: reSha.test(e.changelogSha), icon: reSha.test(e.iconSha), shots: (Array.isArray(e.shotShas) ? e.shotShas : []).slice(0, 3).filter((x) => reSha.test(x)).length },

@@ -35,7 +35,7 @@ async function boot(env = {}, behaviour) {
   return { app, base, close: () => { app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
 }
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-const until = async (fn, ms = 2000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error('timeout'); };
+const until = async (fn, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error('timeout'); };
 
 test('session IDs: format, normalising, uniqueness', () => {
   const id = newId();

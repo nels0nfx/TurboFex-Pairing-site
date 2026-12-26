@@ -190,6 +190,7 @@
     if (first) { clear(v); v.appendChild(skeleton()); }
     return VIEWS[t]().then(function (node) {
       if (t !== tab) return;
+      if (!node) { lastLoad = Date.now(); return; }   // nothing changed: the page stays as it is
       lastLoad = Date.now(); var keep = window.scrollY; var sn = subnav(); if (sn) node.insertBefore(sn, node.children[1] || null); clear(v); node.classList.add(first ? 'enter' : 'same'); v.appendChild(node); if (!first) window.scrollTo(0, keep);
     }, function (e) { if (t === tab && first) { clear(v); TFLoad.state(v, { kind: 'error', title: 'This could not be loaded', text: TFLoad.why(e, (e && e.message) || 'Could not load.'), retry: function () { return load(true); } }); } fail(e); });
   }
@@ -523,16 +524,25 @@
     }
     return box;
   }
+  function botSub(b) {
+    var sub = b.banned ? 'Reason: ' + b.banned.reason + ' · ' + (b.banned.until ? 'ends ' + when(b.banned.until) : 'forever')
+      : (b.v ? 'v' + b.v : 'version unknown') + ' · ' + (b.at ? 'seen ' + ago(b.at) : 'not seen yet');
+    return (b.name ? b.label + ' · ' : '') + sub;
+  }
+  // a colour for each kind of history line
+  function histKind(what) {
+    var kinds = [['Update', 'vio'], ['Restart', 'sky'], ['Message', 'cyan'], ['Pause', 'amber'], ['Resume', 'ok'], ['Logged out', 'pink'], ['Banned', 'bad'], ['Unbanned', 'ok']];
+    for (var i = 0; i < kinds.length; i++) if (String(what).indexOf(kinds[i][0]) === 0) return kinds[i][1];
+    return 'vio';
+  }
   function botCard(b) {
     var B = state.bots, open = B.open === b.id;
     var st = b.banned ? ['Banned', 'bad'] : b.paused !== null ? ['Paused', 'warn'] : b.online ? ['Online', ''] : ['Offline', 'off'];
-    var sub = b.banned ? 'Reason: ' + b.banned.reason + ' · ' + (b.banned.until ? 'ends ' + when(b.banned.until) : 'forever')
-      : (b.v ? 'v' + b.v : 'version unknown') + ' · ' + (b.at ? 'seen ' + ago(b.at) : 'not seen yet');
     var tileCls = b.banned ? 'c-bad' : b.paused !== null ? 'c-amber' : b.online ? 'c-vio' : 'c-cyan';
-    var card = h('div', { class: 'bv2-card' + (open ? ' open' : '') },
+    var card = h('div', { class: 'bv2-card' + (open ? ' open' : ''), 'data-bot': b.id },
       h('button', { type: 'button', class: 'bv2-head-row', 'aria-expanded': open ? 'true' : 'false', onclick: function () { B.open = open ? '' : b.id; load(false); } },
         h('span', { class: 'bv2-tilei ' + tileCls }, icon('bots', 20)),
-        h('span', { class: 'bv2-grow' }, h('span', { class: 'bv2-name', text: b.name || b.label }), h('span', { class: 'bv2-state', text: (b.name ? b.label + ' · ' : '') + sub })),
+        h('span', { class: 'bv2-grow' }, h('span', { class: 'bv2-name', text: b.name || b.label }), h('span', { class: 'bv2-state', text: botSub(b) })),
         h('span', { class: 'bv2-pill' + (st[1] ? ' ' + st[1] : ''), text: st[0] }, h('i', { class: 'bv2-dot' + (st[0] === 'Online' ? ' on' : '') }))));
     if (!open) return card;
     var body = h('div', { class: 'bv2-body' });
@@ -553,13 +563,28 @@
       btn('Update', function () { botSend('fleet/action', { id: b.id, action: 'update' }, 'Update sent'); }, '', old),
       btn('Message', function () { botAsk('Message ' + b.label, 'The owner gets this in WhatsApp.', 'text', 'Message', 'Send', false, function (v) { botSend('fleet/action', { id: b.id, action: 'message', text: v.text }, 'Message queued'); }); }, '', old),
       b.banned ? btn('Unban', function () { botSend('fleet/action', { id: b.id, action: 'unban' }, 'Unbanned'); }) : btn('Ban', function () { banSheet(b); }, 'bad')));
-    if (b.history.length) body.appendChild(h('div', { class: 'bv2-hist' }, h('small', { text: 'History' }), b.history.map(function (e) { return h('div', null, h('b', { text: e.what }), h('em', { text: ago(e.t) })); })));
+    if (b.history.length) body.appendChild(h('div', { class: 'bv2-hist' }, h('small', { text: 'History' }), b.history.map(function (e) { return h('div', { class: 'h-' + histKind(e.what) }, h('b', { text: e.what }), h('em', { text: ago(e.t), 'data-t': e.t })); })));
     card.appendChild(body);
     return card;
   }
   function vBots() {
     return api('GET', 'fleet').then(function (j) {
-      var B = state.bots, n = h('div', { class: 'bv2' });
+      var B = state.bots;
+      // online bots first, then the newest: the order must not jump around each time a bot checks in
+      j.bots.sort(function (a, b) { return (b.online - a.online) || (b.since - a.since) || (a.id < b.id ? -1 : 1); });
+      // The page is only drawn again when something really changed (redrawing it every 15 s made it blink).
+      // Otherwise just the "seen … ago" times are brought up to date.
+      var sig = JSON.stringify([B.open, j.stopAll, j.totals, j.bots.map(function (b) { var c = {}; for (var k in b) if (k !== 'at') c[k] = b[k]; return c; })]);
+      var live = $('view').querySelector('.bv2[data-live]');
+      if (live && B.sig === sig) {
+        var at = {}; j.bots.forEach(function (b) { at[b.id] = b.at; });
+        B.rows.forEach(function (b) { b.at = at[b.id]; });
+        B.rows.forEach(function (b) { var el = live.querySelector('[data-bot="' + b.id + '"] .bv2-state'); if (el) el.textContent = botSub(b); });
+        [].forEach.call(live.querySelectorAll('em[data-t]'), function (el) { el.textContent = ago(Number(el.getAttribute('data-t'))); });
+        return null;
+      }
+      B.sig = sig; B.rows = j.bots;
+      var n = h('div', { class: 'bv2', 'data-live': '1' });
       n.appendChild(h('div', { class: 'bv2-head' }, h('div', { class: 'bv2-eyebrow', text: 'Operate' }), h('h1', { class: 'bv2-h1', text: 'Bots' }), h('p', { class: 'bv2-lead', text: 'Deployed means seen in the last 30 days.' })));
       if (j.stopAll) n.appendChild(h('div', { class: 'bv2-banner' }, 'All bots are paused. Reason: ' + j.stopAll.reason));
       var paused = j.bots.filter(function (b) { return b.paused !== null; }).length, banned = j.bots.filter(function (b) { return b.banned; }).length;

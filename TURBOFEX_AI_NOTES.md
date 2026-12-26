@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-20 (pair site v4.5.0)
+Last updated: 2026-12-26 (pair site v4.6.1)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -898,3 +898,12 @@ Owner's decisions (2026-12-17):
 - Bots already connected get the stamp silently when they update. The old console linking (CONSOLE_LINK) is to be removed.
 - Order: website first (v4.3.0), bot second (v2.8.0) only after he has checked the website.
 Website facts: `botadmin.js` (records in data/fleet, Supabase keys `fl:`), public routes `/api/fleet/key|stamp|check`, admin routes `/admin/api/fleet[/action|/all]` (permission `bots.manage`, owner only). The stamp key comes from SITE_SECRET / data/secret.key: NEVER change or delete it, or every stamp stops being accepted. Bot v2.8.0 must contain the public key from https://turbofex.duckdns.org/api/fleet/key.
+
+## v4.6.0 (2026-12-24): Plugin API 1.2 (bot 2.9.2)
+- He asked for more plugin abilities: "plugin should be able to do everything the bot can do", so other developers can build without limits. Kept limits (told to him): no WhatsApp session, API keys or server files, no owner commands, and rate limits stay. After a safety review, `tfx.bot.run` only runs a fixed list of harmless commands (bot file `core/plugins/runnable.js`), because some member commands read or change the owner's own notes, money, away message or schedules.
+- Site: new permissions `group.moderate`, `events.reactions`, `ai.use`, `bot.commands` in `registry.js`; event `reaction` in `plugin-check.js`; guide (both guide pages) and Playground updated.
+- The Playground files are built by the bot's `tools/build-playground.js`, which now puts the engine inside the sandbox script (the site serves no .wasm file). Check it in a real browser after every rebuild.
+
+## v4.6.1 (2026-12-26): Bots page
+- Name and details no longer overlap; history lines are coloured by kind (admin-bots-v2.css, `histKind` in admin.js).
+- Blinking: the page is redrawn only when the data changed (`B.sig` in `vBots`; `load()` accepts a null node). Online bots are listed first, then by age, so cards do not jump.

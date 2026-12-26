@@ -78,6 +78,7 @@
       var ctx = { args: kind === 'command' ? words : [], rest: kind === 'command' ? words.join(' ') : '', prefix: '.', chat: kind === 'schedule' ? null : { id: 'chat-1', isGroup: true, name: 'Test group' }, settings: settings, mentions: [], sender: kind === 'schedule' ? null : { id: 'person-1', name: 'Sam', isAdmin: who !== 'member', isOwner: who === 'owner' } };
       if (kind === 'command') { ctx.quoted = { text: 'a quoted message', sender: 'person-2', media: null }; ctx.hasMedia = null; }
       if (kind === 'event') { ctx.event = name; ctx.text = words.join(' ') || 'hello'; ctx.members = name === 'message' ? [] : ['person-2']; ctx.mentionsOwner = name === 'message' && /@owner\b/i.test(ctx.text); }
+      if (kind === 'event' && name === 'reaction') { ctx.reaction = words[0] || '👍'; ctx.onBotMessage = true; ctx.members = []; }
       var pretendPng = function () { return TFXBuffer.from('iVBORw0KGgo=', 'base64'); };
       var env = {
         storage: storage, log: function (t) { say('log: ', t); },
@@ -88,6 +89,9 @@
         hash: function (algo, text) { if (algo !== 'sha256') throw new Error('the Playground only does sha256 (the bot also does sha1 and md5)'); return sha256Hex(text); },
         notifyOwner: async function (t) { say('message to the owner: ', t); },
         toSticker: async function () { say('', 'picture to sticker (pretend)'); return TFXBuffer.from('UklGRgAAAABXRUJQ' + 'AAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'base64'); },
+        textSticker: async function () { say('', 'text sticker (pretend)'); return TFXBuffer.from('UklGRgAAAABXRUJQ' + 'AAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'base64'); },
+        ai: async function (q) { say('AI question (pretend): ', q); return 'pretend AI answer'; },
+        botCommands: function () { return [{ name: 'joke', description: 'a joke' }, { name: 'dice', description: 'roll a dice' }]; },
         toAudio: async function () { say('', 'audio to MP3 (pretend)'); return TFXBuffer.from('ID3' + '\u0000'.repeat(40)); },
       };
       var broker = new TFXBroker.Broker({ manifest: m, grants: m.permissions.slice(), env: env });
@@ -104,6 +108,9 @@
         dm: kind === 'command' ? async function (t) { say('private message to the sender: ', t); } : undefined,
         download: kind === 'command' ? async function () { say('', 'media download (pretend, 4 bytes)'); return { kind: 'image', buffer: TFXBuffer.from('test'), mimetype: 'image/png' }; } : undefined,
         groupInfo: { name: 'Test group', size: 12, admins: 2 },
+        post: async function (x) { if (x.delete) say('bot removes: ', 'its own message'); else if (x.location) say('bot sends: ', 'a location'); else if (x.contacts) say('bot sends: ', 'a contact'); else say(x.edit ? 'bot edits to: ' : 'bot says: ', x.text); return { id: 'pretend' }; },
+        remove: kind === 'command' || (kind === 'event' && name === 'message') ? async function () { say('group: ', 'would delete the message'); } : undefined,
+        run: kind === 'command' ? async function (n, a) { say('bot runs the command (pretend): ', n + (a ? ' ' + a : '')); } : undefined,
       });
       st.pending = [];
       var w = new Worker('/playground-sandbox.js'), finished = false, loaded = false;

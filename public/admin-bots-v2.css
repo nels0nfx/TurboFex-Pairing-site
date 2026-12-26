@@ -63,8 +63,8 @@
 .bv2-tilei { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 13px; color: rgb(var(--c)); background: rgb(var(--c) / .14); border: 1px solid rgb(var(--c) / .3); }
 .bv2-tilei svg { width: 20px; height: 20px; }
 .bv2-grow { flex: 1; min-width: 0; }
-.bv2-name { color: var(--t); font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bv2-state { font-size: 12.5px; color: var(--m); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv2-name { display: block; color: var(--t); font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv2-state { display: block; font-size: 12.5px; color: var(--m); margin-top: 1px; overflow-wrap: anywhere; }
 .bv2-pill { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 10px; border-radius: 999px; font-size: 12px; white-space: nowrap; flex: none; color: rgb(var(--ok)); background: rgb(var(--ok) / .13); border: 1px solid rgb(var(--ok) / .3); }
 .bv2-pill.warn { color: rgb(var(--warn)); background: rgb(var(--warn) / .13); border-color: rgb(var(--warn) / .3); }
 .bv2-pill.bad { color: rgb(var(--bad)); background: rgb(var(--bad) / .13); border-color: rgb(var(--bad) / .3); }
@@ -79,14 +79,17 @@
 .bv2-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 12px 0 0; }
 .bv2-facts div { background: var(--s2); border-radius: 14px; padding: 9px 11px; min-width: 0; }
 .bv2-facts span { display: block; font-size: 11px; color: var(--d); }
-.bv2-facts b { display: block; font-size: 13.5px; color: var(--t); font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bv2-facts b { display: block; font-size: 13.5px; color: var(--t); font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
 .bv2-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
 .bv2-acts .bv2-btn { flex: 1 1 110px; min-height: 40px; }
 .bv2-hist { margin: 14px 0 0; border-top: 1px solid var(--line); padding-top: 10px; }
 .bv2-hist small { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--d); margin: 0 0 6px; }
 .bv2-hist div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 13px; color: var(--m); border-top: 1px solid var(--line); }
 .bv2-hist div:first-of-type { border-top: 0; }
-.bv2-hist b { color: var(--t); font-weight: 500; }
+.bv2-hist b { color: rgb(var(--h, var(--vio))); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.bv2-hist b::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: currentColor; }
+.bv2-hist .h-vio { --h: var(--vio); } .bv2-hist .h-sky { --h: var(--sky); } .bv2-hist .h-cyan { --h: var(--cyan); } .bv2-hist .h-amber { --h: var(--warn); }
+.bv2-hist .h-ok { --h: var(--ok); } .bv2-hist .h-pink { --h: var(--pink); } .bv2-hist .h-bad { --h: var(--bad); }
 .bv2-hist em { font-style: normal; color: var(--d); white-space: nowrap; }
 .bv2-empty { text-align: center; padding: 28px 18px; color: var(--m); font-size: 13.5px; border: 1px solid var(--line2); border-radius: 20px; background: var(--s1); }
 .bv2-more { text-align: center; padding: 10px; color: var(--m); font-size: 13px; }
