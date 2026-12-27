@@ -19,7 +19,7 @@
       return out;
     }
     function fieldOf(key) { var f = null; (manifest() ? manifest().modules : []).forEach(function (m) { m.fields.forEach(function (x) { if (x.key === key) f = x; }); }); return f; }
-    function value(f) { var g = cur(), v = st.draft[f.key] !== undefined ? st.draft[f.key] : (g && g.values[f.key]); return v === undefined ? (f.type === 'toggle' ? false : f.type === 'words' || f.type === 'pairs' ? [] : f.type === 'number' ? f.min : f.type === 'select' ? f.options[0] : '') : v; }
+    function value(f) { var g = cur(), v = st.draft[f.key] !== undefined ? st.draft[f.key] : (g && g.values[f.key]); return v === undefined ? (f.type === 'toggle' ? false : f.type === 'words' || f.type === 'pairs' || f.type === 'list' ? [] : f.type === 'number' ? f.min : f.type === 'select' ? f.options[0] : '') : v; }
 
     // ---------- loading ----------
     function load() {
@@ -90,6 +90,7 @@
         return t;
       }
       if (f.type === 'pairs') return pairs(f, dis);
+      if (f.type === 'list') return removable(f, dis);
       var w = el('textarea', { class: 'dh-input dh-area', rows: '6', 'aria-label': f.label, placeholder: f.what === 'numbers' ? 'One number per line, e.g. 2348012345678' : 'One word or phrase per line', disabled: dis }); w.value = (v || []).join('\n');
       w.addEventListener('input', function () { st.draft[f.key] = w.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); markBar(); });
       return w;
@@ -106,7 +107,18 @@
         box.appendChild(el('div', { class: 'dh-pair' }, k, v, el('button', { class: 'dh-btn', type: 'button', text: 'Remove', disabled: dis, onclick: function () { rows.splice(i, 1); st.draft[f.key] = rows; c.redraw(); } })));
       });
       if (!rows.length) box.appendChild(el('small', { text: 'None yet.' }));
-      if (rows.length < f.max) box.appendChild(el('button', { class: 'dh-btn', type: 'button', text: 'Add a reply', disabled: dis, onclick: function () { rows.push(['', '']); st.draft[f.key] = rows; c.redraw(); } }));
+      if (rows.length < f.max) box.appendChild(el('button', { class: 'dh-btn', type: 'button', text: f.addLabel || 'Add a reply', disabled: dis, onclick: function () { rows.push(['', '']); st.draft[f.key] = rows; c.redraw(); } }));
+      return box;
+    }
+    // what is there now, each with a Remove button; nothing goes until Save is pressed
+    function removable(f, dis) {
+      var gone = value(f), box = el('div', { class: 'dh-pairs' });
+      (f.items || []).forEach(function (it) {
+        var off = gone.indexOf(it.id) !== -1;
+        box.appendChild(el('div', { class: 'dh-pair' + (off ? ' dh-gone' : '') }, el('b', { text: it.title }), el('p', { text: it.text }),
+          f.readonly ? null : el('button', { class: 'dh-btn', type: 'button', text: off ? 'Keep it' : 'Remove', disabled: dis, onclick: function () { st.draft[f.key] = off ? gone.filter(function (x) { return x !== it.id; }) : gone.concat(it.id); c.redraw(); } })));
+      });
+      if (!(f.items || []).length) box.appendChild(el('small', { text: 'None.' }));
       return box;
     }
     // rows left completely empty are not sent

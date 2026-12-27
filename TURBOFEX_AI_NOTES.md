@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-27 (pair site v4.8.0)
+Last updated: 2026-12-27 (pair site v4.10.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -916,3 +916,11 @@ Website facts: `botadmin.js` (records in data/fleet, Supabase keys `fl:`), publi
 ## More settings on the dashboard (site v4.8.0, bot 3.1.0; he chose "All four" on 2026-12-27)
 - Privacy and safety, People, Auto replies, Look and style, Reminders and tidying. The bot sends the list of settings; `dashgroups.js` / `public/dashboard-groups.js` draw them (new: `pairs` rows, `showIf`, one-line boxes for short text).
 - The dashboard holds only settings. Never show chats, saved or deleted messages on the site.
+
+## Automatic actions, schedules, reminders (site v4.9.0, bot 3.2.0; he picked 1 and 4 on 2026-12-27, dropped "strangers and limits" and "make it yours")
+- New field type `list` (cleaned in `dashgroups.js`, drawn in `public/dashboard-groups.js`). He accepts that scheduled and reminder text shows on his own dashboard; group admins never see it.
+- Offered next, not yet chosen: birthdays, notes and snippets, money book, activity page.
+- The fake WhatsApp in `test/site.test.js` must "hold" before linking when a test looks for the code or QR (slow phones miss short states).
+
+## Birthdays, notes, money book, activity (site v4.10.0, bot 3.3.0; he asked for A, B, C, D on 2026-12-27)
+- `dashgroups.js` now takes up to 20 modules, `list.readonly`, `pairs.addLabel`. The settings tabs are a long sideways strip on phones (15 tabs): grouping them was not asked for.

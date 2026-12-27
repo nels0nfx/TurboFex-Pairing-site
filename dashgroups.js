@@ -5,17 +5,20 @@
 // against it, and the bot checks everything once more. The site only ever holds a group's handle (an opaque 16-letter code), its name and
 // size, never a group id, a member list or a member number. What it holds is kept in memory only: after a restart of the site the page
 // simply asks the bot again. Every snapshot carries the time it was taken, and the page shows it.
-const TYPES = ['toggle', 'select', 'number', 'text', 'words', 'pairs'];
+const TYPES = ['toggle', 'select', 'number', 'text', 'words', 'pairs', 'list'];
 const MAX_SET = 7500;   // a signed command to a bot is at most 8000 characters
 const GROUP_CMDS = ['groups', 'group.get', 'group.set', 'owner.get', 'owner.set'];
 const reH = /^[0-9a-f]{16}$/;
 const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, ' ').trim().slice(0, n);
 
+// the same, but new lines are kept
+const lines = (v, n) => String(v == null ? '' : v).split('\n').map((x) => txt(x, n)).join('\n').slice(0, n);
+
 // a manifest from the bot, rebuilt piece by piece: only these shapes and sizes get through
 function cleanManifest(m) {
   if (!m || typeof m !== 'object' || m.v !== 1 || !Array.isArray(m.modules)) return null;
   const mods = [];
-  for (const x of m.modules.slice(0, 12)) {
+  for (const x of m.modules.slice(0, 20)) {
     if (!x || typeof x.id !== 'string' || !/^[a-z]{1,16}$/.test(x.id)) continue;
     const fields = [];
     for (const f of (Array.isArray(x.fields) ? x.fields : []).slice(0, 20)) {
@@ -32,7 +35,12 @@ function cleanManifest(m) {
       if (f.type === 'pairs') {
         const int = (x, top) => Number.isInteger(x) && x >= 1 && x <= top;
         if (!int(f.max, 50) || !int(f.kmax, 60) || !int(f.vmax, 1000) || !int(f.total, 5000)) continue;
-        o.max = f.max; o.kmax = f.kmax; o.vmax = f.vmax; o.total = f.total; o.klabel = txt(f.klabel, 30) || 'Word'; o.vlabel = txt(f.vlabel, 30) || 'Reply';
+        o.max = f.max; o.kmax = f.kmax; o.vmax = f.vmax; o.total = f.total; o.klabel = txt(f.klabel, 30) || 'Word'; if (f.addLabel) o.addLabel = txt(f.addLabel, 30); o.vlabel = txt(f.vlabel, 30) || 'Reply';
+      }
+      if (f.type === 'list') {   // things the owner may remove (scheduled messages, reminders)
+        if (!Number.isInteger(f.max) || f.max < 1 || f.max > 50 || !Array.isArray(f.items)) continue;
+        o.max = f.max; o.items = f.items.slice(0, f.max).filter((i) => i && /^[a-z0-9]{1,16}$/.test(String(i.id))).map((i) => ({ id: String(i.id), title: txt(i.title, 100), text: lines(i.text, 200) }));
+        if (f.readonly === true) o.readonly = true;
       }
       if (f.type === 'number') { if (!Number.isInteger(f.min) || !Number.isInteger(f.max) || f.min >= f.max || Math.abs(f.max) > 1e6 || Math.abs(f.min) > 1e6) continue; o.min = f.min; o.max = f.max; o.unit = txt(f.unit, 16); }
       if (f.type === 'text') { if (!Number.isInteger(f.max) || f.max < 1 || f.max > 5000) continue; o.max = f.max; if (f.preview === 'welcome' || f.preview === 'goodbye') o.preview = f.preview; }
@@ -68,6 +76,7 @@ function cleanValue(f, v) {
     }
     return size <= f.total ? out : undefined;
   }
+  if (f.type === 'list') return Array.isArray(v) && v.length <= f.max && v.every((x) => typeof x === 'string' && /^[a-z0-9]{1,16}$/.test(x)) ? [...new Set(v)] : undefined;
   if (f.type === 'words') {
     if (!Array.isArray(v) || v.length > f.max) return undefined;
     const out = [];
