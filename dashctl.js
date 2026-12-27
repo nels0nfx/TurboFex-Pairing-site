@@ -18,7 +18,7 @@ const ADMIN_CMDS = ['admins.add', 'admins.remove'];
 const MAX_ADMINS = 10;
 const WIPE = [...SECRET_CMDS, 'signin.code', 'admins.add'];   // what is in these (keys, a sign-in code, a phone number) is dropped as soon as the bot has it
 
-const CMD_TTL = 2 * 60 * 1000, HOLD_MS = 25 * 1000, IDLE_GAP = 30, MAX_PER_POLL = 5, AUDIT_KEEP = 100;
+const CMD_TTL = 2 * 60 * 1000, HOLD_MS = 25 * 1000, IDLE_GAP = 1, MAX_PER_POLL = 5, AUDIT_KEEP = 100;
 const CODE_TTL = 10 * 60 * 1000, CODE_TRIES = 5, CODES_PER_HOUR = 3;
 const TYPES = ['status', 'restart', 'update', 'settings', 'db.save'];
 const DB_KINDS = ['PostgreSQL', 'MySQL', 'MongoDB'], MIN_DB = 3000000;

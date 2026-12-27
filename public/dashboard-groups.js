@@ -28,7 +28,10 @@
         if (!st) return;
         if (r.status === 401) return c.signedOut();
         if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
-        st.snap = r.json; if (st.opening && r.json.group) { st.note = null; st.opening = false; } settleSave(); c.redraw();
+        st.snap = r.json;
+        if (st.hd && !st.checked && fresh()) { st.checked = true; st.opening = false; st.note = null; }
+        else if (st.opening && !st.hd && r.json.at) st.opening = false;
+        settleSave(); c.redraw();
       }).catch(function () { if (st) { st.note = c.note('Could not reach the site. Retrying…', true); c.redraw(); } });
     }
     function ask(hd) {
@@ -39,6 +42,18 @@
         if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not ask the bot.', true); c.redraw(); }
       }).catch(function () {});
     }
+    // while something is on its way from the bot the page looks every moment, not every few seconds
+    var chasing = null;
+    function fresh() { var s = st && st.snap; var g = s && s.group; return !!(g && g.at && s.asked && g.at >= s.asked - 100); }
+    function chase() {
+      clearTimeout(chasing); var tries = 0;
+      (function look() {
+        chasing = setTimeout(function () {
+          if (!st || ++tries > 40 || (!st.saving && !st.opening && st.checked)) return;
+          Promise.resolve(load()).then(look);
+        }, tries < 12 ? 600 : 1500);
+      })();
+    }
     function settleSave() {
       if (!st.saving) return;
       var s = st.snap.set;
@@ -46,7 +61,7 @@
       if (s.st === 'done') { st.note = c.note('Saved. The bot has applied it.'); st.draft = {}; st.saving = null; }
       else if (s.st === 'failed') { var part = /^Saved, but/.test(s.note || ''); st.note = c.note((s.note || 'The bot did not save it.') + (part ? '' : ' Nothing was changed.'), true); if (part) st.draft = {}; st.saving = null; }
     }
-    function open(botId) { st = { opening: owner, botId: botId, snap: null, hd: owner ? 'owner' : null, mod: owner ? 'status' : 'overview', draft: {}, note: c.msg(owner ? 'Asking the bot for its settings…' : 'Asking the bot for its groups…') }; c.redraw(); ask(st.hd); load(); }
+    function open(botId) { st = { opening: owner, botId: botId, snap: null, hd: owner ? 'owner' : null, mod: owner ? 'status' : 'overview', draft: {}, note: c.msg(owner ? 'Asking the bot for its settings…' : 'Asking the bot for its groups…') }; c.redraw(); Promise.resolve(ask(st.hd)).then(function () { load(); chase(); }); }
     function close() { st = null; }
     function tick() {   // called every few seconds while the page is open
       if (!st) return;
@@ -58,7 +73,8 @@
 
     // ---------- pieces ----------
     function control(f) {
-      var v = value(f), can = st.snap.supported && st.snap.online && st.snap.control && !st.snap.paused && st.snap.remote && !st.saving;
+      // nothing can be changed until the bot has sent what is really set now, so an old value is never saved over a newer one
+      var v = value(f), can = st.snap.supported && st.snap.online && st.snap.control && !st.snap.paused && st.snap.remote && !st.saving && st.checked;
       var dis = can ? null : 'disabled';
       if (f.type === 'toggle') {
         var b = el('button', { class: 'dh-switch' + (v ? ' on' : ''), type: 'button', role: 'switch', 'aria-checked': v ? 'true' : 'false', 'aria-label': f.label, disabled: dis });
@@ -70,7 +86,7 @@
         // an invited group admin cannot pick the modes that remove members or lock the group unless the owner allowed it for this group
         var noStrict = !owner && st.snap && st.snap.admin && cur() && cur().noStrict;
         f.options.forEach(function (o) { if (noStrict && (o === 'kick' || o === 'lock') && o !== v) return; var op = el('option', { value: o, text: (f.labels && f.labels[f.options.indexOf(o)]) || OPT[o] || o }); if (o === v) op.selected = true; s.appendChild(op); });
-        s.addEventListener('change', function () { st.draft[f.key] = s.value; c.redraw(); });
+        s.addEventListener('change', function () { st.draft[f.key] = s.value; s.blur(); c.redraw(); });
         return s;
       }
       if (f.type === 'number') {
@@ -174,7 +190,7 @@
         st.note = c.note('Sent. The bot is saving it… this can take a few seconds.');
         api(owner ? '/api/dash/owner-set' : '/api/dash/group-set', owner ? { botId: st.botId, set: set } : { botId: st.botId, h: st.hd, set: set }).then(function (r) {
           if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not save.', true); return c.redraw(); }
-          st.saving = r.json.id; c.redraw(); load();
+          st.saving = r.json.id; c.redraw(); load(); chase();
         }).catch(function () { st.note = c.note('Could not reach the site. Try again.', true); c.redraw(); });
       });
       var undo = el('button', { class: 'dh-btn', type: 'button', text: 'Discard', onclick: function () { st.draft = {}; st.note = null; c.redraw(); } });
@@ -215,7 +231,7 @@
         el('button', { class: 'dh-btn', type: 'button', text: 'Refresh', onclick: function () { st.note = null; ask(); } }));
       var card = el('div', { class: 'dh-card' }, head);
       (s.list || []).forEach(function (g) {
-        card.appendChild(el('button', { class: 'dh-gitem', type: 'button', 'data-k': g.h, onclick: function () { st.hd = g.h; st.mod = 'overview'; st.draft = {}; st.note = null; st.snap.group = null; c.redraw(); ask(g.h); load(); } },
+        card.appendChild(el('button', { class: 'dh-gitem', type: 'button', 'data-k': g.h, onclick: function () { st.hd = g.h; st.mod = 'overview'; st.draft = {}; st.note = null; st.snap.group = null; st.checked = false; st.note = c.msg('Checking what is set now…'); c.redraw(); Promise.resolve(ask(g.h)).then(function () { load(); chase(); }); } },
           el('span', { class: 'dh-gname', text: g.name }), el('span', { class: 'dh-gsize', text: g.size + ' members' })));
       });
       out.push(card);

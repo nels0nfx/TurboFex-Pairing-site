@@ -1,19 +1,24 @@
 {
- "generated": "2026-11-19",
+ "generated": "2026-12-27",
  "bot": {
-  "version": "1.7.1",
-  "commands": 322,
+  "version": "3.4.0",
+  "commands": 238,
+  "all": 422,
   "categories": 13
  },
  "categories": [
   {
    "key": "ai",
    "title": "AI",
-   "count": 16,
+   "count": 18,
    "commands": [
     {
      "name": "ai",
      "description": "Ask NelsonFx anything: ai what is the capital of Kenya (or reply to a message with ai)"
+    },
+    {
+     "name": "aimemory",
+     "description": "See what the AI remembers about you: aimemory, aimemory forget 2, aimemory forget all, aimemory off"
     },
     {
      "name": "brainstorm",
@@ -74,6 +79,10 @@
     {
      "name": "summarize",
      "description": "Make a long message short: reply to it with summarize"
+    },
+    {
+     "name": "transcribe",
+     "description": "Voice note to text: reply to a voice note with transcribe (owner: transcribe auto on / off)"
     }
    ]
   },
@@ -84,7 +93,7 @@
    "commands": [
     {
      "name": "filter",
-     "description": "Auto-reply to a word in this chat: filter hello | Hi there! (group admins in groups)"
+     "description": "Auto-reply to a word in this chat: filter hello | Hi there! (owner only in groups)"
     },
     {
      "name": "filters",
@@ -92,7 +101,7 @@
     },
     {
      "name": "stop",
-     "description": "Remove an auto-reply from this chat: stop hello (group admins in groups)"
+     "description": "Remove an auto-reply from this chat: stop hello (owner only in groups)"
     }
    ]
   },
@@ -126,11 +135,15 @@
   {
    "key": "download",
    "title": "Download",
-   "count": 12,
+   "count": 13,
    "commands": [
     {
      "name": "dl",
      "description": "Download a video from a link or a name (up to 720p): dl <link or name>. For music use play"
+    },
+    {
+     "name": "dlmany",
+     "description": "Download up to 5 links one after another: dlmany <link> <link> (or dlmany audio <link> <link>)"
     },
     {
      "name": "facebook",
@@ -276,7 +289,7 @@
   {
    "key": "fun",
    "title": "Fun",
-   "count": 33,
+   "count": 35,
    "commands": [
     {
      "name": "8ball",
@@ -339,8 +352,8 @@
      "description": "Open a fortune cookie"
     },
     {
-     "name": "hotseat",
-     "description": "Put somebody in the hot seat: the group asks them anything. hotseat (random member) or hotseat @person"
+     "name": "highfive",
+     "description": "Give someone a high five: highfive @person"
     },
     {
      "name": "hug",
@@ -367,12 +380,24 @@
      "description": "A \"never have I ever\" for the group: everybody who did it reacts or answers"
     },
     {
+     "name": "nudge",
+     "description": "Nudge someone: nudge @person"
+    },
+    {
+     "name": "pat",
+     "description": "Pat someone on the head: pat @person"
+    },
+    {
      "name": "pet",
      "description": "Your own virtual pet: pet adopt <name>, then pet feed / pet play / pet sleep and pet to check on it"
     },
     {
      "name": "pickup",
      "description": "A cheesy pick-up line"
+    },
+    {
+     "name": "punch",
+     "description": "A playful punch: punch @person"
     },
     {
      "name": "quote",
@@ -395,16 +420,12 @@
      "description": "A playful slap: slap @person"
     },
     {
-     "name": "storychain",
-     "description": "Write a story together, one sentence each: storychain start <first line>, storychain <your sentence>, storychain end"
+     "name": "tickle",
+     "description": "Tickle someone: tickle @person"
     },
     {
      "name": "truth",
      "description": "Get a random truth question for a party game"
-    },
-    {
-     "name": "twotruths",
-     "description": "Two truths and a lie: twotruths <truth> | <truth> | <lie> (lie last). Then everybody votes with twotruths 1, 2 or 3"
     },
     {
      "name": "wyr",
@@ -415,103 +436,11 @@
   {
    "key": "games",
    "title": "Games",
-   "count": 24,
+   "count": 1,
    "commands": [
     {
-     "name": "battleship",
-     "description": "Sink a hidden fleet together before the 20 shots run out: type a square like B4"
-    },
-    {
-     "name": "bingo",
-     "description": "Every player gets a card, the first complete card wins"
-    },
-    {
-     "name": "blackjack",
-     "description": "Blackjack against the dealer, blackjack"
-    },
-    {
-     "name": "capitals",
-     "description": "Name the capital city of a country (capitals 5 = 5 rounds)"
-    },
-    {
-     "name": "connect4",
-     "description": "Connect 4 for two: \"connect4\" opens a lobby (type join), \"connect4 @friend\" challenges a friend"
-    },
-    {
-     "name": "duel",
-     "description": "Fight a member turn by turn, duel @user"
-    },
-    {
-     "name": "emojiquiz",
-     "description": "Guess the movie or word from emojis (emojiquiz 5 = 5 rounds)"
-    },
-    {
      "name": "endgame",
-     "description": "End the game running in this chat (the starter, players or a group admin)"
-    },
-    {
-     "name": "flags",
-     "description": "Name the country from its flag (flags 5 = 5 rounds)"
-    },
-    {
-     "name": "guess",
-     "description": "Guess the number 1-100. Players type join, then send guesses (e.g. guess 5 = 5 rounds, guess solo)"
-    },
-    {
-     "name": "hangman",
-     "description": "Hangman. Players type join, then send letters (e.g. hangman 5 = 5 rounds, hangman solo)"
-    },
-    {
-     "name": "higherlower",
-     "description": "Guess if the next number is higher or lower. Last one standing wins"
-    },
-    {
-     "name": "mathquiz",
-     "description": "Maths race. Players type join, first correct answer wins (mathquiz hard 8 = hard, 8 rounds)"
-    },
-    {
-     "name": "memorygame",
-     "description": "Watch a row of emojis, then type it back: the first to get it wins (memorygame 6 = 6 rounds)"
-    },
-    {
-     "name": "mines",
-     "description": "Take turns opening squares: a mine knocks you out"
-    },
-    {
-     "name": "riddle",
-     "description": "Riddles: first to type the answer wins (riddle 5 = 5 rounds)"
-    },
-    {
-     "name": "rps",
-     "description": "Rock paper scissors. \"rps\" opens a lobby (type join), \"rps rock\" is a quick match against the bot"
-    },
-    {
-     "name": "scramble",
-     "description": "Unscramble the word. Players type join, first to type it wins (scramble 5 = 5 rounds)"
-    },
-    {
-     "name": "slots",
-     "description": "Slot machine. \"slots\" opens a lobby (type join, then spin), \"slots spin\" is one quick spin"
-    },
-    {
-     "name": "tictactoe",
-     "description": "Tic-tac-toe. \"ttt\" opens a lobby (someone types join), \"ttt @friend\" challenges a friend, \"ttt bot\" plays the bot"
-    },
-    {
-     "name": "trivia",
-     "description": "Trivia quiz. Players type join, then answer 1-4 (trivia 8 = 8 rounds, trivia solo)"
-    },
-    {
-     "name": "typerace",
-     "description": "First to type the sentence exactly wins (typerace 5 = 5 rounds)"
-    },
-    {
-     "name": "wordchain",
-     "description": "Take turns: every word starts with the last letter of the one before. Too slow and you are out (2 to 10 players)"
-    },
-    {
-     "name": "wordle",
-     "description": "Guess the 5-letter word in 6 tries, together (wordle 3 = 3 words)"
+     "description": "End the game running in this chat (the starter, a player or the owner)"
     }
    ]
   },
@@ -561,123 +490,19 @@
   {
    "key": "group",
    "title": "Group",
-   "count": 80,
+   "count": 19,
    "commands": [
-    {
-     "name": "add",
-     "description": "Add a person by phone number, e.g. add 27821234567 (admins only)"
-    },
     {
      "name": "admins",
      "description": "List and tag the group admins, with an optional message: admins or admins please help"
-    },
-    {
-     "name": "amute",
-     "description": "Close and open the group by itself every day: amute 22:00 06:00, amute remind 10 notifies the group before it happens (admins only)"
-    },
-    {
-     "name": "announce",
-     "description": "Post a clear announcement and quietly notify everybody: announce <text> (or reply to a message)"
-    },
-    {
-     "name": "antibot",
-     "description": "Other bots writing in the group: antibot off / delete / warn / kick, add, remove, check (admins only)"
-    },
-    {
-     "name": "antidemote",
-     "description": "Undo demotions made by anyone except the group creator and the bot owner: antidemote on / off"
-    },
-    {
-     "name": "antifake",
-     "description": "Only let numbers with certain country codes join, e.g. antifake 27 263 (admins only)"
-    },
-    {
-     "name": "antigm",
-     "description": "Stop members mentioning this group in their status: off / delete / warn / kick (admins only)"
-    },
-    {
-     "name": "antigstatus",
-     "description": "Stop members posting group statuses here: off / delete / warn / kick (admins only)"
-    },
-    {
-     "name": "antilink",
-     "description": "Links: off / delete / warn / kick (admins only)"
-    },
-    {
-     "name": "antimedia",
-     "description": "Do not allow some kinds of media in this group: antimedia sticker on, antimedia all off"
-    },
-    {
-     "name": "antipromote",
-     "description": "Undo promotions made by anyone except the group creator and the bot owner: antipromote on / off"
-    },
-    {
-     "name": "antiraid",
-     "description": "Many people joining at once: antiraid off / lock / kick, joins 8, seconds 60 (admins only)"
-    },
-    {
-     "name": "antispam",
-     "description": "Stop members flooding the chat: antispam off / delete / warn / kick, limit, seconds, repeat (admins only)"
-    },
-    {
-     "name": "antitag",
-     "description": "Mass tagging: antitag off / delete / warn / kick, antitag limit 8 (admins only)"
-    },
-    {
-     "name": "antiword",
-     "description": "Banned words: off / delete / warn / kick (admins only)"
-    },
-    {
-     "name": "autosticker",
-     "description": "Pictures and videos sent in the group become stickers: autosticker on / off (admins only)"
-    },
-    {
-     "name": "badword",
-     "description": "Manage the banned word list: add / remove / list (admins only)"
     },
     {
      "name": "birthday",
      "description": "Upcoming birthdays in this group (admins: birthday on / off to switch the daily wishes)"
     },
     {
-     "name": "captcha",
-     "description": "New members must answer a sum or they are removed: captcha on / off / time 90s, 5m / message <text> (admins only)"
-    },
-    {
      "name": "catchup",
      "description": "AI summary of what you missed: catchup (admins switch it on with catchup on)"
-    },
-    {
-     "name": "close",
-     "description": "Only admins can send messages (admins only)"
-    },
-    {
-     "name": "demote",
-     "description": "Remove admin rights from a member (tag them or reply)"
-    },
-    {
-     "name": "disable",
-     "description": "Turn a command off in this group: disable rob (admins only)"
-    },
-    {
-     "name": "disappear",
-     "description": "Disappearing messages: off / 24h / 7d / 90d (admins only)"
-    },
-    {
-     "name": "enable",
-     "description": "Turn a command on again in this group: enable rob / enable all (admins only)"
-    },
-    {
-     "name": "exportrank",
-     "description": "Send the group ranking (level and XP of every member) as a spreadsheet file (admins only)"
-    },
-    {
-     "name": "giveaway",
-     "description": "Pick random winners from the members: giveaway 2 airtime (add \"noadmins\" to leave admins out)"
-    },
-    {
-     "name": "goodbye",
-     "description": "Goodbye message when someone leaves on/off (admins only)"
     },
     {
      "name": "gpp",
@@ -692,56 +517,12 @@
      "description": "Messages, busiest hours and most active members of the last days: groupstats 7 (up to 30 days)"
     },
     {
-     "name": "hidetag",
-     "description": "Send a message that notifies everyone in the group (admins only)"
-    },
-    {
-     "name": "inactive",
-     "description": "List members who never wrote a message (inactive) and remove them (inactive confirm / purge confirm) (admins only)"
-    },
-    {
-     "name": "intro",
-     "description": "Introduction for new members: intro on / off, intro set <text>, intro image, intro time 24h (admins only)"
-    },
-    {
-     "name": "invite",
-     "description": "Get the group invite link (admins only)"
-    },
-    {
-     "name": "kick",
-     "description": "Remove a member (tag them or reply to their message)"
-    },
-    {
-     "name": "kickall",
-     "description": "Remove every member who is not an admin (needs a confirm step): kickall, then kickall confirm"
-    },
-    {
-     "name": "kicklist",
-     "description": "Remove several people at once: kicklist @a @b @c (or phone numbers). Admins are skipped"
-    },
-    {
-     "name": "leave",
-     "description": "Make the bot leave this group (admins only)"
-    },
-    {
      "name": "listonline",
      "description": "Who wrote in the group in the last few minutes: listonline or listonline 30 (minutes)"
     },
     {
-     "name": "lock",
-     "description": "Only admins can edit the group name, picture and description (admins only)"
-    },
-    {
-     "name": "lockdown",
-     "description": "Emergency lock: only admins can write, links and spam are deleted. lockdown off undoes it (admins only)"
-    },
-    {
      "name": "msgs",
      "description": "Show the most active members (counted since the bot joined)"
-    },
-    {
-     "name": "mutelist",
-     "description": "Who is silenced in this group (admins only)"
     },
     {
      "name": "newmembers",
@@ -752,40 +533,8 @@
      "description": "Choose a nickname for this group (shown in rank and top): nickname Boss, nickname reset, nickname list"
     },
     {
-     "name": "open",
-     "description": "Let everyone send messages (admins only)"
-    },
-    {
-     "name": "pdm",
-     "description": "Announce when someone is promoted or demoted: on / off (admins only)"
-    },
-    {
-     "name": "pin",
-     "description": "Pin the message you reply to: pin (24h), pin 7d, pin 30d (admins only)"
-    },
-    {
-     "name": "promote",
-     "description": "Make a member an admin (tag them or reply)"
-    },
-    {
      "name": "rank",
      "description": "Your level and XP in this group (admins: rank on / rank off)"
-    },
-    {
-     "name": "report",
-     "description": "Tell the admins about a problem: reply to the message with report <why>"
-    },
-    {
-     "name": "requests",
-     "description": "See join requests, or: requests approve / requests reject (admins only)"
-    },
-    {
-     "name": "resetwarn",
-     "description": "Clear a member's warnings (tag or reply)"
-    },
-    {
-     "name": "revoke",
-     "description": "Cancel the old invite link and make a new one (admins only)"
     },
     {
      "name": "rules",
@@ -796,38 +545,6 @@
      "description": "Save your birthday: setbirthday 25 Dec (or 25-12). setbirthday remove deletes it"
     },
     {
-     "name": "setdesc",
-     "description": "Change the group description (admins only)"
-    },
-    {
-     "name": "setgoodbye",
-     "description": "Set the goodbye message (admins only)"
-    },
-    {
-     "name": "setgpp",
-     "description": "Change the group picture: reply to a picture with setgpp"
-    },
-    {
-     "name": "setname",
-     "description": "Change the group name (admins only)"
-    },
-    {
-     "name": "setrules",
-     "description": "Set the rules of this group (write them, or reply to a message): setrules <rules>, setrules clear"
-    },
-    {
-     "name": "setwelcome",
-     "description": "Set the welcome message (admins only)"
-    },
-    {
-     "name": "silence",
-     "description": "Delete every message of a member until you unsilence them: silence @user (admins only)"
-    },
-    {
-     "name": "slowmode",
-     "description": "Members can only write every few seconds: slowmode 10 (seconds), slowmode off"
-    },
-    {
      "name": "staff",
      "description": "The people in charge: the bot owner, helpers (sudo) and the group admins"
     },
@@ -836,52 +553,20 @@
      "description": "A jar that counts rude words: swearjar (admins: swearjar on / off / reset)"
     },
     {
-     "name": "tagall",
-     "description": "Mention everyone in the group, numbered (admins only)"
-    },
-    {
      "name": "top",
      "description": "The most active members of this group"
-    },
-    {
-     "name": "unlock",
-     "description": "Let all members edit the group name, picture and description (admins only)"
-    },
-    {
-     "name": "unpin",
-     "description": "Unpin the message you reply to (admins only)"
-    },
-    {
-     "name": "unsilence",
-     "description": "Let a silenced member write again: unsilence @user (admins only)"
     },
     {
      "name": "votekick",
      "description": "Members vote to remove someone: votekick @user, then everybody sends votekick yes (votekick cancel stops it)"
     },
     {
-     "name": "warn",
-     "description": "Warn a member, removed after 3 warnings (tag or reply)"
-    },
-    {
      "name": "warnings",
-     "description": "See warnings: warnings @person, or warnings alone for the members with the most warnings (topwarned = admins only)"
-    },
-    {
-     "name": "warnlimit",
-     "description": "Set how many warnings before removal (admins only)"
+     "description": "See warnings: warnings @person, or warnings alone for the members with the most warnings (topwarned = owner only)"
     },
     {
      "name": "weeklyrecap",
      "description": "A recap of the last 7 days: messages, top members, busiest day (admins: weeklyrecap on posts it every Sunday)"
-    },
-    {
-     "name": "welcome",
-     "description": "Welcome message for new members on/off (admins only)"
-    },
-    {
-     "name": "welcomedm",
-     "description": "Send new members a private welcome with the rules: welcomedm on / off / set <text> / test (admins only)"
     }
    ]
   },
@@ -1051,7 +736,7 @@
   {
    "key": "media",
    "title": "Media",
-   "count": 17,
+   "count": 18,
    "commands": [
     {
      "name": "attp",
@@ -1103,11 +788,15 @@
     },
     {
      "name": "sticker",
-     "description": "Make a sticker from a picture, GIF or short video: reply to it with sticker"
+     "description": "Make a sticker from a picture, GIF or short video: reply to it with sticker. A video with sound keeps its sound (add \"nosound\" to leave it o"
     },
     {
      "name": "take",
      "description": "Put your own pack name and author on a sticker: reply to it with take My Pack | My Name"
+    },
+    {
+     "name": "tourl",
+     "description": "Turn a picture, video, audio or file into a link: reply to it with tourl (tourl 1h, 12h, 24h or 72h sets how long it stays)"
     },
     {
      "name": "tovideo",
@@ -1126,7 +815,7 @@
   {
    "key": "tools",
    "title": "Tools",
-   "count": 58,
+   "count": 52,
    "commands": [
     {
      "name": "afk",
@@ -1178,7 +867,7 @@
     },
     {
      "name": "delete",
-     "description": "Delete a message: reply to it with delete (group admins can delete anyone's)"
+     "description": "Delete a message: reply to it with delete (the owner can delete anyone's)"
     },
     {
      "name": "discount",
@@ -1187,18 +876,6 @@
     {
      "name": "fancy",
      "description": "Turn text into stylish fonts: fancy TurboFex"
-    },
-    {
-     "name": "fuelcost",
-     "description": "Cost of a trip: fuelcost 120 8 1.5 (distance in km, litres per 100 km, price of a litre; add return for both ways)"
-    },
-    {
-     "name": "gradecalc",
-     "description": "Your average or final grade: gradecalc 70 85 90 / with weights gradecalc 70x30 85x20 / what you need: gradecalc 70x30 85x20 need 80"
-    },
-    {
-     "name": "habit",
-     "description": "Keep daily habits and count your streak: habit add exercise, habit done 1, habit (see your list)"
     },
     {
      "name": "hash",
@@ -1217,12 +894,12 @@
      "description": "Write in leet speak: leet hello world"
     },
     {
-     "name": "loan",
-     "description": "Monthly payment of a loan: loan 10000 12 2 (amount, yearly interest %, years; add m for months: loan 5000 15 18m)"
+     "name": "linkcheck",
+     "description": "Check a link for scam warning signs before you open it: linkcheck https://example.com"
     },
     {
-     "name": "lower",
-     "description": "make text small letters: lower HELLO (or reply to a message)"
+     "name": "loan",
+     "description": "Monthly payment of a loan: loan 10000 12 2 (amount, yearly interest %, years; add m for months: loan 5000 15 18m)"
     },
     {
      "name": "morse",
@@ -1289,10 +966,6 @@
      "description": "Show the scheduled messages and commands in this chat"
     },
     {
-     "name": "shoplist",
-     "description": "A shopping list for the chat: shoplist add milk, eggs / shoplist done 2 / shoplist remove 3 / shoplist clear"
-    },
-    {
      "name": "shorten",
      "description": "Make a long link short: shorten https://example.com/very/long/link"
     },
@@ -1311,14 +984,6 @@
     {
      "name": "time",
      "description": "Current time here, or in another city: time Lagos, time New York, time Asia/Tokyo"
-    },
-    {
-     "name": "timein",
-     "description": "The time anywhere: timein Tokyo, timein Nigeria, timein UTC+2"
-    },
-    {
-     "name": "timer",
-     "description": "Start a timer and I remind you when it ends: timer 10m (or timer 25m study)"
     },
     {
      "name": "timestamp",
@@ -1341,12 +1006,12 @@
      "description": "Remove a scheduled message: unschedule 3"
     },
     {
-     "name": "upper",
-     "description": "MAKE TEXT CAPITAL LETTERS: upper hello (or reply to a message)"
-    },
-    {
      "name": "uuid",
      "description": "Make random unique IDs: uuid or uuid 5"
+    },
+    {
+     "name": "webpdf",
+     "description": "Make a PDF of a web page (text only): webpdf https://example.com/article"
     },
     {
      "name": "whois",
@@ -1388,10 +1053,12 @@
  ],
  "ownerCommands": [
   "addsudo",
+  "alerts",
   "alwaysonline",
   "anticall",
   "antidelete",
   "antiedit",
+  "autobackup",
   "autobio",
   "autocorrect",
   "autolikestatus",
@@ -1399,48 +1066,67 @@
   "autoread",
   "autorecording",
   "autosavestatus",
+  "autotag",
   "autotyping",
   "autoupdate",
   "autoviewonce",
   "autoviewstatus",
+  "awayhours",
   "backup",
   "ban",
   "block",
   "blocklist",
   "broadcast",
   "chatbot",
+  "cleanup",
   "cmdreact",
+  "contactrule",
+  "dashboard",
+  "database",
   "delcmd",
   "deletejid",
   "delgreet",
   "delstickercmd",
   "delsudo",
+  "digest",
   "editjid",
+  "exportsettings",
+  "followup",
+  "font",
   "getgreet",
   "gfilter",
   "gjids",
   "gsend",
   "gstatus",
   "gstop",
+  "ignore",
+  "importsettings",
+  "invoice",
   "join",
+  "language",
   "leaveall",
   "linkpreview",
   "loginbackup",
   "maintenance",
   "mode",
+  "msgsearch",
   "ownername",
+  "pair",
   "pfilter",
   "phonepush",
   "plugin",
   "pmblocker",
+  "pricealert",
   "privacy",
   "pstop",
   "ratelimit",
   "region",
   "relink",
   "repair",
+  "resetsettings",
   "restart",
   "restartmsg",
+  "savestatus",
   "server",
   "sessionclean",
   "setapi",
@@ -1449,6 +1135,8 @@
   "setmenu",
   "setprefix",
   "setstickercmd",
+  "settings",
+  "snip",
   "stats",
   "status",
   "statusdelay",
@@ -1456,14 +1144,17 @@
   "statusinfo",
   "statusjid",
   "statuslimit",
-  "statusreply",
   "stickercmds",
   "stickerpack",
+  "style",
   "sudolist",
+  "tips",
   "unban",
   "unblock",
+  "undo",
   "update",
   "viewoncejid",
+  "viewoncetext",
   "vv",
   "watermark",
   "ytcookies"

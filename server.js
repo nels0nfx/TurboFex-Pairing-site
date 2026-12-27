@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { makeStore, normalizeId, DEFAULT_TTL_MS } = require('./store');
 const qrImage = require('./qr');
+const commandsnap = require('./commandsnap');
 const { createEvents } = require('./events');
 const { createAdmin } = require('./admin');
 const { fromEnv: cloudFromEnv } = require('./cloud');
@@ -41,8 +42,8 @@ const PARTIALS = {};
 // If that file is missing or broken the page shows a dash instead of a wrong number.
 function snapshotNumbers() {
   try {
-    const j = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'commands.json'), 'utf8'));
-    return { commands: String(j.bot.commands), categories: String(j.bot.categories), version: String(j.bot.version) };
+    const j = commandsnap.current();
+    return { commands: String(j.bot.all || j.bot.commands), categories: String(j.bot.categories), version: String(j.bot.version) };
   } catch (e) { return { commands: '-', categories: '-', version: '-' }; }
 }
 // The Bot page's category list is drawn here from public/commands.json (the real command list), so it can never drift from the bot.
@@ -53,7 +54,7 @@ const shortText = (x) => { const t = String(x || '').split(/ \(|: |, /)[0].trim(
 // one colour family per group of command categories (same colours everywhere a category is shown)
 const CAT_TONE = { group: 'vio', autoreply: 'vio', tools: 'sky', lookup: 'sky', general: 'sky', media: 'cyan', video: 'cyan', download: 'cyan', effect: 'cyan', fun: 'pink', games: 'pink', budget: 'pink', ai: 'fuc' };
 function renderCats() {
-  let j; try { j = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'commands.json'), 'utf8')); } catch (e) { return '<p class="note">The command list is not available right now.</p>'; }
+  const j = commandsnap.current(); if (!j) return '<p class="note">The command list is not available right now.</p>';
   const max = Math.max(...j.categories.map((c) => c.count), 1);
   const plus = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   return [...j.categories].sort((a, b) => b.count - a.count || a.title.localeCompare(b.title)).map((c) => {
@@ -609,6 +610,7 @@ if (require.main === module) {
       }
     }
     const app = createApp({ cloud, dataDir });
+    commandsnap.start();   // the home page numbers follow the bot's latest release
     const port = Number(process.env.PORT) || 3000;
     app.server.listen(port, () => console.log(`TurboFex pairing site running on port ${port}` + (cloud.enabled ? ' (Supabase storage on)' : '')));
     // the host stops the site with SIGTERM on every restart or deploy: send the last changes to Supabase first, so nothing saved in the last seconds is lost

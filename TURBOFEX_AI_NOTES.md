@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-27 (pair site v4.10.0)
+Last updated: 2026-12-27 (pair site v4.11.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -924,3 +924,8 @@ Website facts: `botadmin.js` (records in data/fleet, Supabase keys `fl:`), publi
 
 ## Birthdays, notes, money book, activity (site v4.10.0, bot 3.3.0; he asked for A, B, C, D on 2026-12-27)
 - `dashgroups.js` now takes up to 20 modules, `list.readonly`, `pairs.addLabel`. The settings tabs are a long sideways strip on phones (15 tabs): grouping them was not asked for.
+
+## Live numbers, settings always current, faster replies (site v4.11.0, bot 3.4.0, asked 2026-12-27)
+- Home and Bot pages read the bot's site-commands.json from GitHub every 15 minutes (commandsnap.js, env TFX_COMMANDS_URL). public/commands.json is the fallback. The home number is now all commands, including owner and admin ones.
+- Dashboard: controls stay locked until the bot has answered with what is set now. Values the page cannot edit are shown as "Set in WhatsApp" and the bot refuses to overwrite them.
+- IDLE_GAP is 1 second (was 30): the bot goes straight back to waiting for the next request.

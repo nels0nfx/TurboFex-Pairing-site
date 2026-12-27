@@ -51,7 +51,7 @@ test('poll: needs the bot key, hands out the public key, and tells an idle bot t
     assert.strictEqual((await postJ(`${s.base}/api/bot/poll`, STATUS, auth('a'.repeat(16) + '.' + 'b'.repeat(32)))).status, 401);
     const t0 = Date.now(), j = await poll(s, key);
     assert.ok(Date.now() - t0 >= 120, 'the answer is held a moment while there is nothing to do');
-    assert.strictEqual(j.ok, true); assert.deepStrictEqual(j.cmds, []); assert.strictEqual(j.next, 30);
+    assert.strictEqual(j.ok, true); assert.deepStrictEqual(j.cmds, []); assert.strictEqual(j.next, 1);
     assert.match(j.pub, /^[A-Za-z0-9+/]{43}=$/);
     assert.ok(Math.abs(j.t - Date.now()) < 5000);
   } finally { s.close(); }

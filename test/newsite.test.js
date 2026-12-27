@@ -49,7 +49,7 @@ test('/new serves the redesigned Home with real numbers, header, footer and stat
     assert.strictEqual(r.status, 200);
     const h = await r.text();
     assert.ok(!h.includes('<!--tfx:'), 'all markers replaced');
-    assert.ok(h.includes(`<b>${snap.bot.commands}</b><span>Commands</span>`) && h.includes(`<b>${snap.bot.categories}</b><span>Categories</span>`));
+    assert.ok(h.includes(`<b>${snap.bot.all}</b><span>Commands</span>`) && h.includes(`<b>${snap.bot.categories}</b><span>Categories</span>`));
     assert.ok(h.includes(`v${snap.bot.version} · Open source`));
     assert.ok(h.includes('class="foot"') && h.includes('id="sitestatus"') && h.includes('id="tmenupanel"'), 'footer, status and menu');
     assert.ok(!/All systems online/i.test(h), 'no fixed "online" claim in the page');
