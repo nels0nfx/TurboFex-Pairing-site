@@ -1,0 +1,30 @@
+/* The optional database step (Deploy and Install pages). Loaded after tf2.css and tf2-install.css. */
+.db-box { overflow: hidden; }
+.db-box > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px; cursor: pointer; list-style: none; }
+.db-box > summary::-webkit-details-marker { display: none; }
+.db-box > summary b { display: block; color: var(--t); font-weight: 500; }
+.db-box > summary small { display: block; color: var(--m); font-size: 12.5px; margin-top: 2px; }
+.db-box > summary i { font-style: normal; font-size: 22px; line-height: 1; color: var(--m); transition: transform .2s; }
+.db-box[open] > summary i { transform: rotate(45deg); }
+.db-body { padding: 4px 16px 18px; border-top: 1px solid var(--line); }
+.db-say { margin: 12px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--m); }
+.db-say a { color: var(--t); text-underline-offset: 3px; }
+.db-label { margin: 16px 0 8px; font-size: 13px; color: var(--m); }
+.db-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.db-tabs button { min-height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--m); cursor: pointer; font: inherit; font-size: 14px; }
+.db-tabs button[aria-pressed="true"] { background: rgb(var(--w) / .07); color: var(--t); border-color: var(--line2); }
+.db-steps { margin: 14px 0 0; padding: 0 0 0 20px; font-size: 14px; color: var(--b); }
+.db-steps li { margin: 0 0 7px; list-style: decimal; }
+.db-switch { margin-top: 12px; background: none; border: 0; padding: 0; color: var(--m); font: inherit; font-size: 13.5px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.db-field { margin-top: 12px; }
+.db-field[hidden] { display: none; }
+.db-field label { display: block; font-size: 13px; color: var(--m); margin-bottom: 6px; }
+.db-field input, .db-field select { box-sizing: border-box; width: 100%; height: 48px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg); color: var(--t); font-family: var(--mono); font-size: 16px; }
+.db-field input:focus, .db-field select:focus { outline: 0; border-color: rgb(var(--acc)); box-shadow: 0 0 0 3px rgb(var(--acc) / .2); }
+.db-btns { display: flex; margin-top: 14px; }
+.db-btns .btn { flex: 1; height: 44px; font-size: 15px; }
+.db-note { margin: 14px 0 0; font-size: 13.5px; line-height: 1.5; padding: 2px 0 2px 11px; border-left: 2px solid rgb(var(--acc)); color: var(--t); }
+.db-note.ok { border-color: rgb(var(--ok)); }
+.db-note.warn { border-color: rgb(var(--warn)); color: var(--b); }
+.db-note.bad { border-color: rgb(var(--bad)); }
+.db-off { position: fixed; opacity: 0; top: 0; }

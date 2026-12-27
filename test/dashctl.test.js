@@ -299,3 +299,17 @@ test('poll remembers the bot status for the page: memory, node version, settings
     assert.strictEqual((await get(s, cookie, '/api/dash/bot/' + botId)).bot.cfg.prefix, '.');
   } finally { s.close(); }
 });
+
+test('v4.7.0: the database report is kept (without anything secret) and "db.save" is only for a new enough bot', async () => {
+  const { s, key, cookie, botId } = await setup();
+  try {
+    const old = await cmd(s, cookie, botId, 'db.save'); assert.strictEqual(old.status, 409); assert.match((await old.json()).error, /3\.0\.0/);
+    const db = { set: true, ok: false, kind: 'PostgreSQL', files: 7, ago: 60, stopped: false, problem: 'bad postgresql://u:s3cret@host/db here', link: 'postgresql://u:s3cret@host/db' };
+    await poll(s, key, { ...STATUS, v: '3.0.0', db });
+    const d = await get(s, cookie, '/api/dash/bot/' + botId);
+    assert.strictEqual(d.bot.db.kind, 'PostgreSQL'); assert.strictEqual(d.bot.db.files, 7); assert.ok(Math.abs(d.now - d.bot.db.savedAt - 60000) < 10000);
+    assert.ok(!JSON.stringify(d).includes('s3cret'), 'no password reaches the page');
+    assert.strictEqual((await cmd(s, cookie, botId, 'db.save')).status, 200);
+    const j = await poll(s, key, { ...STATUS, v: '3.0.0', db }); assert.strictEqual(JSON.parse(j.cmds[0].p).t, 'db.save');
+  } finally { s.close(); }
+});

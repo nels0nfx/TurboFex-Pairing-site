@@ -131,9 +131,9 @@ test('choosing a host is public, counted once per visitor and host per day, and 
   app.close();
 });
 
-test('the Install page is byte-for-byte what it was before the Deploy Centre existed', () => {
+test('the Install page is byte-for-byte the approved version (changed only for the optional database step)', () => {
   const h = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(PUB, f))).digest('hex');
-  assert.strictEqual(h('new-install.html'), '397a4bd7ae4a17b4a93c81ce8438cca26452afa4741206d34de5750d3cdccb1f');
+  assert.strictEqual(h('new-install.html'), 'd70c3276ac11a15d38da0968b2a14c334b186b9bd1f719548d85154e783be161');
   assert.strictEqual(h('tf2-install.css'), '81c6bb6aabbcf40d75b77065df5085b2067ad5ff2bb893b48a858ec2774b9b93');
 });
 

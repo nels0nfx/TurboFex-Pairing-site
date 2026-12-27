@@ -192,6 +192,7 @@
     var first = D.plan(h.id, { origin: origin() }, '', { first: true }); if (!first || !first.steps) return null;
     return el('div', { class: 'panel mt' }, [el('details', {}, [el('summary', {}, ['My host is slow to install', plusIcon()]), el('div', { class: 'dp-ans' }, [el('p', { class: 'hint', text: 'An ID lasts 5 minutes. If installing takes longer, install without an ID first, then come back, choose "Already installed" and add it.' }), stepsList(first.steps)])])]);
   }
+  var dbBox = window.TFXDb ? window.TFXDb.panel(document, 'launcher') : null;   // one panel for the whole visit, so what was typed stays
   function view() {
     var h = D.byId[S.p], v = el('div', {});
     var tabs = el('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Where to run it' });
@@ -213,6 +214,7 @@
       }
       if (h.kind === 'file' && !S.installed) { var sh = slowHost(h); if (sh) v.appendChild(sh); }
     }
+    if (dbBox) { dbBox.setHost(S.p); v.appendChild(dbBox.node); }
     v.appendChild(faq(h)); v.appendChild(logHelper());
     return v;
   }
@@ -227,9 +229,10 @@
     if (t !== lastMsg) { lastMsg = t; if (m && m.scrollIntoView) m.scrollIntoView({ block: 'nearest' }); }   // a new result message is always brought into view
   }
 
-  window.addEventListener('pagehide', function () { sid = ''; });
+  window.addEventListener('pagehide', function () { sid = ''; if (dbBox) dbBox.clear(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && sid) resync(); });
   restore(); render();
+  if (dbBox && /^#database$/.test(location.hash)) { dbBox.node.open = true; dbBox.node.scrollIntoView(); }
   fetch('/api/hosting', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (x) { if (x && x.version) { info = x; if (!sid) render(); } }).catch(function () {});
   lookJob().then(function (j) {
     if (!j) return;

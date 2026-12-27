@@ -239,3 +239,7 @@ body.dhpage.dh-home .sec { margin-top: 0; }
 @keyframes dhUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes dhPulse { 0%, 100% { box-shadow: 0 0 0 3px rgb(var(--ok) / .2); } 50% { box-shadow: 0 0 0 6px rgb(var(--ok) / .08); } }
 @keyframes dhSheet { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+
+/* v4.7.0: the Database card */
+#dash a.dh-btn { text-decoration: none; }
+#dash .dh-card .dh-msg { margin: 14px 0 0; }

@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-26 (pair site v4.6.1)
+Last updated: 2026-12-27 (pair site v4.7.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -907,3 +907,8 @@ Website facts: `botadmin.js` (records in data/fleet, Supabase keys `fl:`), publi
 ## v4.6.1 (2026-12-26): Bots page
 - Name and details no longer overlap; history lines are coloured by kind (admin-bots-v2.css, `histKind` in admin.js).
 - Blinking: the page is redrawn only when the data changed (`B.sig` in `vBots`; `load()` accepts a null node). Online bots are listed first, then by age, so cards do not jump.
+
+## Database step and dashboard card (site v4.7.0, bot 3.0.0, approved 2026-12-26)
+- `public/dbguide.js` + `public/tf2-db.css`: the optional "add a database" step on Deploy (every host) and Install. The link is made in the browser only: never send, store or log it.
+- Dashboard "Database" card: status, kind, files, last saved, plain problem, Save now (`db.save`). Bots report `db` in their poll; `dashctl.js` keeps only known fields and blanks anything like a link with a login.
+- The dashboard has NO box for the database link, on purpose (it holds a password). Do not add one unless the owner asks.

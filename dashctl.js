@@ -20,7 +20,8 @@ const WIPE = [...SECRET_CMDS, 'signin.code', 'admins.add'];   // what is in thes
 
 const CMD_TTL = 2 * 60 * 1000, HOLD_MS = 25 * 1000, IDLE_GAP = 30, MAX_PER_POLL = 5, AUDIT_KEEP = 100;
 const CODE_TTL = 10 * 60 * 1000, CODE_TRIES = 5, CODES_PER_HOUR = 3;
-const TYPES = ['status', 'restart', 'update', 'settings'];
+const TYPES = ['status', 'restart', 'update', 'settings', 'db.save'];
+const DB_KINDS = ['PostgreSQL', 'MySQL', 'MongoDB'], MIN_DB = 3000000;
 const LANGS = ['en', 'fr', 'es', 'pt', 'ar', 'id'];
 const SETTING_KEYS = ['mode', 'prefix', 'lang', 'autoupdate', 'anticall', 'linkpreview'];
 const ED_SEED_PREFIX = Buffer.from('302e020100300506032b657004220420', 'hex');
@@ -94,6 +95,18 @@ function createCtl(h) {
   }
 
   // ---------- what a bot reports ----------
+  // how its own database is doing (bot 3.0.0+). Only these fields are kept, and anything that looks like a link with a login is blanked.
+  function readDb(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+    if (d.set !== true) return { set: false };
+    const num = (x, max) => (Number.isInteger(x) && x >= 0 && x < max ? x : -1);
+    const ago = num(d.ago, 1e8);
+    return {
+      set: true, ok: d.ok === true, stopped: d.stopped === true, kind: DB_KINDS.includes(d.kind) ? d.kind : '',
+      files: Math.max(0, num(d.files, 1e6)), savedAt: ago < 0 ? 0 : now() - ago * 1000,
+      problem: String(d.problem || '').replace(/[^\x20-\x7e]/g, ' ').replace(/[a-z0-9+]+:\/\/\S*@\S*/gi, '[link]').slice(0, 220),
+    };
+  }
   const reVer = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
   function readStatus(rec, b) {
     const v = reVer.test(String(b.v)) ? String(b.v) : '', up = Number.isInteger(b.up) && b.up >= 0 && b.up < 1e9 ? b.up : 0;
@@ -107,7 +120,9 @@ function createCtl(h) {
     if (typeof c.autoupdate === 'boolean') cfg.autoupdate = c.autoupdate;
     if (['off', 'reject', 'block'].includes(c.anticall)) cfg.anticall = c.anticall;
     if (typeof c.linkpreview === 'boolean') cfg.linkpreview = c.linkpreview;
-    const sig = [v, mode, plat, node, remote, JSON.stringify(cfg)].join('|'), first = !rec.at;
+    const db = readDb(b.db);
+    const sig = [v, mode, plat, node, remote, JSON.stringify(cfg), db ? [db.set, db.ok, db.kind, db.problem, db.stopped].join(',') : ''].join('|'), first = !rec.at;
+    rec.db = db;
     rec.v = v; rec.up = up; rec.plat = plat; rec.mode = mode; rec.mem = mem; rec.node = node; rec.remote = remote; rec.cfg = cfg; rec.at = now(); rec.last = rec.at;
     if (first || sig !== rec.sig || now() - (rec.ps || 0) > 15 * 60 * 1000) { rec.sig = sig; rec.ps = now(); save('bot', rec); }
   }
@@ -246,7 +261,7 @@ function createCtl(h) {
   // ---------- the web side (signed-in owner) ----------
   function botView(rec) {
     const t = now();
-    return { id: rec.id, label: rec.l, online: !!rec.at && t - rec.at < ONLINE_MS, lastSeen: rec.at || 0, version: rec.v, uptime: rec.up, platform: rec.plat, mode: rec.mode, mem: rec.mem || 0, node: rec.node || '', cfg: rec.cfg || {}, remote: rec.remote !== false, paused: !!rec.paused };
+    return { id: rec.id, label: rec.l, online: !!rec.at && t - rec.at < ONLINE_MS, lastSeen: rec.at || 0, version: rec.v, uptime: rec.up, platform: rec.plat, mode: rec.mode, mem: rec.mem || 0, node: rec.node || '', cfg: rec.cfg || {}, remote: rec.remote !== false, paused: !!rec.paused, db: rec.db || null };
   }
   function detail(rec, acctId) {
     rec.watch = now();   // somebody is looking: the bot is told to poll quickly
@@ -263,6 +278,7 @@ function createCtl(h) {
     if (!rec.at || now() - rec.at > ONLINE_MS) return { status: 409, error: 'The bot is offline right now. Try again when it is online.' };
     if (rec.remote === false) return { status: 409, error: 'Remote control is switched off on the bot. Send the dashboard command in WhatsApp with "remote on".' };
     let args = {};
+    if (b.type === 'db.save' && verNum(rec.v) < MIN_DB) return { status: 409, error: 'Update the bot to version 3.0.0 or newer to use this.' };
     if (b.type === 'restart' && b.confirm !== true) return { status: 400, error: 'Confirm the restart first.' };
     if (b.type === 'update') {
       args = { apply: b.args && b.args.apply === true };

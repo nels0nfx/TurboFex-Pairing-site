@@ -325,7 +325,7 @@
   }
 
   // ---------- one bot ----------
-  var TYPE = { status: 'Status check', restart: 'Restart', update: 'Update', settings: 'Settings change', 'signin.code': 'Sign-in code', 'group.set': 'Group settings', 'owner.set': 'Bot settings', 'bc.start': 'Broadcast', 'bc.stop': 'Broadcast stop', 'keys.set': 'API key saved', 'keys.remove': 'API key removed', 'keys.reveal': 'API key shown', 'reset.start': 'Reset settings', 'reset.undo': 'Undo reset', 'backup.get': 'Backup download', 'backup.preview': 'Backup check', 'backup.apply': 'Backup restore', 'plugins.prepare': 'Plugin check', 'plugins.install': 'Plugin install', 'plugins.set': 'Plugin change', 'admins.add': 'Admin invited', 'admins.remove': 'Admin removed' };
+  var TYPE = { 'db.save': 'Database save', status: 'Status check', restart: 'Restart', update: 'Update', settings: 'Settings change', 'signin.code': 'Sign-in code', 'group.set': 'Group settings', 'owner.set': 'Bot settings', 'bc.start': 'Broadcast', 'bc.stop': 'Broadcast stop', 'keys.set': 'API key saved', 'keys.remove': 'API key removed', 'keys.reveal': 'API key shown', 'reset.start': 'Reset settings', 'reset.undo': 'Undo reset', 'backup.get': 'Backup download', 'backup.preview': 'Backup check', 'backup.apply': 'Backup restore', 'plugins.prepare': 'Plugin check', 'plugins.install': 'Plugin install', 'plugins.set': 'Plugin change', 'admins.add': 'Admin invited', 'admins.remove': 'Admin removed' };
   var STATE = { queued: 'Waiting for the bot', sent: 'Running', done: 'Done', failed: 'Failed', expired: 'Not picked up', lost: 'No answer' };
   var LANG = { auto: 'Automatic', en: 'English', fr: 'French', es: 'Spanish', pt: 'Portuguese', ar: 'Arabic', id: 'Indonesian' };
   function when(t) { try { return new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
@@ -388,6 +388,7 @@
     if (c.type === 'restart') return 'The bot is restarting. It is back in a minute.';
     if (c.type === 'settings') return 'Saved' + (r.applied && r.applied.length ? ': ' + r.applied.join(', ') + '.' : '.');
     if (c.type === 'status') return 'Status refreshed.';
+    if (c.type === 'db.save') return 'Saved to your database.';
     return 'Done.';
   }
   function checkWait() {   // shows how the action the owner just sent ended
@@ -395,7 +396,7 @@
     var c = null; bd.cmds.forEach(function (x) { if (x.id === waitId) c = x; });
     if (!c) return;
     if (c.st === 'done') { botMsg = note(resultText(c)); waitId = null; }
-    else if (c.st === 'failed') { botMsg = note((c.note || 'The bot did not do it.') + ' Nothing was changed unless it says Saved.', true); waitId = null; }
+    else if (c.st === 'failed') { botMsg = note((c.note || 'The bot did not do it.') + (c.type === 'db.save' ? '' : ' Nothing was changed unless it says Saved.'), true); waitId = null; }
     else if (c.st === 'expired' || c.st === 'lost') { botMsg = note(c.note || 'The bot did not answer. Check that it is online and try again.', true); waitId = null; }
     else botMsg = note((c.st === 'sent' ? 'The bot is doing it…' : 'Sent. Waiting for the bot… this can take up to a minute.'));
   }
@@ -426,6 +427,36 @@
   function tile(title, sub, icon, color, fn, off) {
     return el('button', { class: 'dh-tile c-' + color, type: 'button', disabled: off ? 'disabled' : null, onclick: fn }, el('span', { class: 'dh-tilei' }, ico(icon)), el('b', { text: title }), el('small', { text: sub }), ico('chevR', 'dh-go'));
   }
+  // how the bot's own database is doing. The link is never typed or shown here: it holds a password and stays on the bot's host.
+  function dbCard(b, can) {
+    var d = b.db, card = el('div', { class: 'dh-card' }, el('h2', { text: 'Database' }));
+    var guide = function (text, main) { return el('div', { class: 'dh-btns' }, el('a', { class: 'dh-btn' + (main ? ' main' : ''), href: '/deploy#database', text: text })); };
+    var p = String(b.version || '').split('.'), old = b.version && Number(p[0]) < 3;
+    if (!d) {
+      card.appendChild(el('p', { text: old ? 'Update your bot to version 3.0.0 or newer to see its database here.' : 'Waiting for your bot to report.' }));
+      card.appendChild(guide('How to add a database'));
+      return card;
+    }
+    if (!d.set) {
+      card.appendChild(el('p', { text: 'Not set up. A database keeps your settings and login safe if your host deletes the bot\'s files. It is optional.' }));
+      card.appendChild(el('ul', { class: 'dh-list' },
+        el('li', null, el('b', { text: '1. Get a database link' }), el('span', { text: 'from Supabase, Neon, MongoDB or your host' })),
+        el('li', null, el('b', { text: '2. Add it on your host' }), el('span', { text: 'as DATABASE_URL, or in a file called config.env' })),
+        el('li', null, el('b', { text: '3. Restart the bot' }), el('span', { text: 'it tells you in WhatsApp when it is connected' }))));
+      card.appendChild(guide('Set up a database', true));
+      return card;
+    }
+    card.appendChild(el('div', { class: 'dh-facts' },
+      fact('Status', d.problem ? 'Problem' : d.ok ? 'Saving' : 'Connecting'), fact('Kind', d.kind || '–'),
+      fact('Files saved', d.files ? String(d.files) : '–'), fact('Last saved', d.savedAt ? ago(d.savedAt, bd.now) : 'Not yet')));
+    if (d.problem) card.appendChild(msg(d.problem + (d.stopped ? ' Nothing is being saved. Fix it on your host, then restart the bot.' : ''), true));
+    if (!b.online) card.appendChild(el('p', { text: 'This is from the last time the bot was online.' }));
+    card.appendChild(el('p', { text: 'Your database link is never typed here and never leaves your bot.' }));
+    card.appendChild(el('div', { class: 'dh-btns' },
+      el('button', { class: 'dh-btn', type: 'button', text: 'Save now', disabled: can && !d.stopped ? null : 'disabled', onclick: function () { send('db.save'); } }),
+      d.problem ? el('a', { class: 'dh-btn', href: '/deploy#database', text: 'Setup help' }) : null));
+    return card;
+  }
   function renderBot() {
     if (view !== 'bot' || !bd) return;
     var b = bd.bot, cfg = b.cfg || {}, can = b.online && bd.control && !b.paused && b.remote && !busy;
@@ -453,6 +484,7 @@
         el('button', { class: 'dh-btn', type: 'button', text: 'Check for updates', disabled: can ? null : 'disabled', onclick: function () { send('update', { apply: false }); } }),
         can ? sure('Update now', 'Tap again to update', 'main', function () { send('update', { apply: true }, true); }) : el('button', { class: 'dh-btn main', type: 'button', text: 'Update now', disabled: 'disabled' })));
     parts.push(upd);
+    parts.push(dbCard(b, can));
 
     var form = el('div', { class: 'dh-card' }, el('h2', { text: 'Settings' }), el('p', { text: 'Only the settings below can be changed from here. Everything else stays in WhatsApp.' }));
     var cur = function (k, d) { return draft[k] !== undefined ? draft[k] : (cfg[k] !== undefined ? cfg[k] : d); };
@@ -482,7 +514,7 @@
 
     parts.push(el('div', { class: 'dh-card' }, el('h2', { text: 'Safety and limits' }),
       el('ul', { class: 'dh-list' },
-        el('li', null, el('b', { text: 'What this page can do' }), el('span', { text: 'status, update, restart and the settings above' })),
+        el('li', null, el('b', { text: 'What this page can do' }), el('span', { text: 'status, update, restart, database save and the settings above' })),
         el('li', null, el('b', { text: 'What it never does' }), el('span', { text: 'read chats, run commands as you, see your login or keys' })),
         el('li', null, el('b', { text: 'You are told' }), el('span', { text: 'the bot messages you in WhatsApp for every change' }))),
       el('p', { text: 'Every action is signed by this site and the bot checks it. You can also switch it off in WhatsApp with ".dashboard remote off".' }),
