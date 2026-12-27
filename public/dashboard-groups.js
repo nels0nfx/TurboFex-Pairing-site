@@ -19,7 +19,7 @@
       return out;
     }
     function fieldOf(key) { var f = null; (manifest() ? manifest().modules : []).forEach(function (m) { m.fields.forEach(function (x) { if (x.key === key) f = x; }); }); return f; }
-    function value(f) { var g = cur(), v = st.draft[f.key] !== undefined ? st.draft[f.key] : (g && g.values[f.key]); return v === undefined ? (f.type === 'toggle' ? false : f.type === 'words' ? [] : f.type === 'number' ? f.min : f.type === 'select' ? f.options[0] : '') : v; }
+    function value(f) { var g = cur(), v = st.draft[f.key] !== undefined ? st.draft[f.key] : (g && g.values[f.key]); return v === undefined ? (f.type === 'toggle' ? false : f.type === 'words' || f.type === 'pairs' ? [] : f.type === 'number' ? f.min : f.type === 'select' ? f.options[0] : '') : v; }
 
     // ---------- loading ----------
     function load() {
@@ -28,7 +28,7 @@
         if (!st) return;
         if (r.status === 401) return c.signedOut();
         if (!r.ok) { st.note = c.note((r.json && r.json.error) || 'Could not load.', true); return c.redraw(); }
-        st.snap = r.json; settleSave(); c.redraw();
+        st.snap = r.json; if (st.opening && r.json.group) { st.note = null; st.opening = false; } settleSave(); c.redraw();
       }).catch(function () { if (st) { st.note = c.note('Could not reach the site. Retrying…', true); c.redraw(); } });
     }
     function ask(hd) {
@@ -44,9 +44,9 @@
       var s = st.snap.set;
       if (!s || s.id !== st.saving) return;
       if (s.st === 'done') { st.note = c.note('Saved. The bot has applied it.'); st.draft = {}; st.saving = null; }
-      else if (s.st === 'failed') { st.note = c.note((s.note || 'The bot did not save it.') + ' Nothing was changed.', true); st.saving = null; }
+      else if (s.st === 'failed') { var part = /^Saved, but/.test(s.note || ''); st.note = c.note((s.note || 'The bot did not save it.') + (part ? '' : ' Nothing was changed.'), true); if (part) st.draft = {}; st.saving = null; }
     }
-    function open(botId) { st = { botId: botId, snap: null, hd: owner ? 'owner' : null, mod: owner ? 'status' : 'overview', draft: {}, note: c.msg(owner ? 'Asking the bot for its settings…' : 'Asking the bot for its groups…') }; c.redraw(); ask(st.hd); load(); }
+    function open(botId) { st = { opening: owner, botId: botId, snap: null, hd: owner ? 'owner' : null, mod: owner ? 'status' : 'overview', draft: {}, note: c.msg(owner ? 'Asking the bot for its settings…' : 'Asking the bot for its groups…') }; c.redraw(); ask(st.hd); load(); }
     function close() { st = null; }
     function tick() {   // called every few seconds while the page is open
       if (!st) return;
@@ -69,7 +69,7 @@
         var s = el('select', { class: 'dh-input', 'aria-label': f.label, disabled: dis });
         // an invited group admin cannot pick the modes that remove members or lock the group unless the owner allowed it for this group
         var noStrict = !owner && st.snap && st.snap.admin && cur() && cur().noStrict;
-        f.options.forEach(function (o) { if (noStrict && (o === 'kick' || o === 'lock') && o !== v) return; var op = el('option', { value: o, text: OPT[o] || o }); if (o === v) op.selected = true; s.appendChild(op); });
+        f.options.forEach(function (o) { if (noStrict && (o === 'kick' || o === 'lock') && o !== v) return; var op = el('option', { value: o, text: (f.labels && f.labels[f.options.indexOf(o)]) || OPT[o] || o }); if (o === v) op.selected = true; s.appendChild(op); });
         s.addEventListener('change', function () { st.draft[f.key] = s.value; c.redraw(); });
         return s;
       }
@@ -79,15 +79,38 @@
         n.addEventListener('change', function () { c.redraw(); });
         return n;
       }
+      if (f.type === 'text' && f.max <= 120) {   // a short value: one line
+        var one = el('input', { class: 'dh-input', type: 'text', maxlength: String(f.max), 'aria-label': f.label, disabled: dis }); one.value = String(v);
+        one.addEventListener('input', function () { st.draft[f.key] = one.value; markBar(); });
+        return one;
+      }
       if (f.type === 'text') {
         var t = el('textarea', { class: 'dh-input dh-area', rows: '4', maxlength: String(f.max), 'aria-label': f.label, disabled: dis }); t.value = String(v);
         t.addEventListener('input', function () { st.draft[f.key] = t.value; markBar(); var p = document.getElementById('dh-pv-' + f.key); if (p) p.textContent = preview(f, t.value); });
         return t;
       }
-      var w = el('textarea', { class: 'dh-input dh-area', rows: '6', 'aria-label': f.label, placeholder: 'One word or phrase per line', disabled: dis }); w.value = (v || []).join('\n');
+      if (f.type === 'pairs') return pairs(f, dis);
+      var w = el('textarea', { class: 'dh-input dh-area', rows: '6', 'aria-label': f.label, placeholder: f.what === 'numbers' ? 'One number per line, e.g. 2348012345678' : 'One word or phrase per line', disabled: dis }); w.value = (v || []).join('\n');
       w.addEventListener('input', function () { st.draft[f.key] = w.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); markBar(); });
       return w;
     }
+    // word and reply, one box each; the reply may have several lines
+    function pairs(f, dis) {
+      var rows = value(f).map(function (p) { return [p[0], p[1]]; }), box = el('div', { class: 'dh-pairs' });
+      var keep = function () { st.draft[f.key] = rows; markBar(); };
+      rows.forEach(function (p, i) {
+        var k = el('input', { class: 'dh-input', type: 'text', maxlength: String(f.kmax), 'aria-label': f.klabel, placeholder: f.klabel, disabled: dis }); k.value = p[0];
+        var v = el('textarea', { class: 'dh-input dh-area', rows: '2', maxlength: String(f.vmax), 'aria-label': f.vlabel, placeholder: f.vlabel, disabled: dis }); v.value = p[1];
+        k.addEventListener('input', function () { p[0] = k.value; keep(); });
+        v.addEventListener('input', function () { p[1] = v.value; keep(); });
+        box.appendChild(el('div', { class: 'dh-pair' }, k, v, el('button', { class: 'dh-btn', type: 'button', text: 'Remove', disabled: dis, onclick: function () { rows.splice(i, 1); st.draft[f.key] = rows; c.redraw(); } })));
+      });
+      if (!rows.length) box.appendChild(el('small', { text: 'None yet.' }));
+      if (rows.length < f.max) box.appendChild(el('button', { class: 'dh-btn', type: 'button', text: 'Add a reply', disabled: dis, onclick: function () { rows.push(['', '']); st.draft[f.key] = rows; c.redraw(); } }));
+      return box;
+    }
+    // rows left completely empty are not sent
+    function filled(list) { return list.filter(function (p) { return p[0].trim() || p[1].trim(); }); }
     function preview(f, text) {
       var g = cur() || {}, t = String(text || '').trim() || DEFAULTS[f.preview] || '';
       return t.replace(/@user/g, '@Ada').replace(/\{group\}/g, g.name || 'Your group').replace(/\{count\}/g, String((g.size || 0) + 1));
@@ -98,7 +121,7 @@
       row.appendChild(el('label', { text: f.label + (f.unit ? ' (' + f.unit + ')' : '') }));
       row.appendChild(control(f));
       if (f.type === 'number') row.appendChild(el('small', { text: f.min + ' to ' + f.max }));
-      if (f.type === 'words') row.appendChild(el('small', { text: 'Up to ' + f.max + ' entries, ' + f.itemMin + ' to ' + f.itemMax + ' letters each.' }));
+      if (f.type === 'words' && f.what !== 'numbers') row.appendChild(el('small', { text: 'Up to ' + f.max + ' entries, ' + f.itemMin + ' to ' + f.itemMax + ' letters each.' }));
       if (f.hint) row.appendChild(el('small', { text: f.hint }));
       if (f.preview) row.appendChild(el('div', { class: 'dh-pv' }, el('span', { text: 'Preview' }), el('p', { id: 'dh-pv-' + f.key, text: preview(f, value(f)) })));
       return row;
@@ -111,6 +134,16 @@
         f = fieldOf(keys[i]); v = set[keys[i]]; if (!f) continue;
         if (f.type === 'number' && !(Number.isInteger(v) && v >= f.min && v <= f.max)) return f.label + ' must be a whole number from ' + f.min + ' to ' + f.max + '.';
         if (f.type === 'text' && String(v).length > f.max) return f.label + ' is too long (at most ' + f.max + ' characters).';
+        if (f.type === 'pairs') {
+          var seen = {}, size = 0;
+          for (j = 0; j < v.length; j++) {
+            var k = v[j][0].trim().toLowerCase().replace(/\s+/g, ' ');
+            if (!k || !v[j][1].trim()) return 'Fill both boxes of every row in "' + f.label + '", or remove the row.';
+            if (seen['$' + k]) return '"' + k.slice(0, 20) + '" is there twice in "' + f.label + '".';
+            seen['$' + k] = true; size += k.length + v[j][1].trim().length;
+          }
+          if (size > f.total) return f.label + ' is too long altogether. Make some replies shorter.';
+        }
         if (f.type === 'words') {
           if (v.length > f.max) return f.label + ' can have at most ' + f.max + ' entries.';
           for (j = 0; j < v.length; j++) if (v[j].length < f.itemMin || v[j].length > f.itemMax) return 'Each entry in "' + f.label + '" must be ' + f.itemMin + ' to ' + f.itemMax + ' letters. Check "' + v[j].slice(0, 20) + '".';
@@ -122,7 +155,7 @@
       var n = dirtyKeys().length;
       var save = el('button', { class: 'dh-btn main', type: 'button', text: st.saving ? 'Saving…' : 'Save changes', disabled: st.saving ? 'disabled' : null });
       save.addEventListener('click', function () {
-        var set = {}; dirtyKeys().forEach(function (k) { set[k] = st.draft[k]; });
+        var set = {}; dirtyKeys().forEach(function (k) { var f = fieldOf(k); set[k] = f && f.type === 'pairs' ? filled(st.draft[k]) : st.draft[k]; });
         if (!Object.keys(set).length) return;
         var why = problem(set);
         if (why) { st.note = c.note(why, true); return c.redraw(); }
@@ -194,7 +227,7 @@
       var body = el('div', { class: 'dh-card dh-main' }, el('h2', { text: mod.id === 'overview' ? g.name : mod.title }), el('p', { text: mod.about }));
       if (mod.id === 'overview') overview().forEach(function (n) { body.appendChild(n); });
       else if (mod.feed) feed().forEach(function (n) { body.appendChild(n); });
-      else mod.fields.forEach(function (f) { body.appendChild(fieldRow(f)); });
+      else mod.fields.forEach(function (f) { var other = f.showIf && fieldOf(f.showIf[0]); if (!other || value(other) === f.showIf[1]) body.appendChild(fieldRow(f)); });
       out.push(el('div', { class: 'dh-groupwrap' }, side, body));
       out.push(el('p', { class: 'dh-small', text: 'Read ' + c.ago(g.at, s.now) + '. A change made in WhatsApp shows here within a few seconds.' }));
       out.push(saveBar());

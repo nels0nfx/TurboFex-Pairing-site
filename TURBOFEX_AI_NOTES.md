@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-27 (pair site v4.7.0)
+Last updated: 2026-12-27 (pair site v4.8.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -912,3 +912,7 @@ Website facts: `botadmin.js` (records in data/fleet, Supabase keys `fl:`), publi
 - `public/dbguide.js` + `public/tf2-db.css`: the optional "add a database" step on Deploy (every host) and Install. The link is made in the browser only: never send, store or log it.
 - Dashboard "Database" card: status, kind, files, last saved, plain problem, Save now (`db.save`). Bots report `db` in their poll; `dashctl.js` keeps only known fields and blanks anything like a link with a login.
 - The dashboard has NO box for the database link, on purpose (it holds a password). Do not add one unless the owner asks.
+
+## More settings on the dashboard (site v4.8.0, bot 3.1.0; he chose "All four" on 2026-12-27)
+- Privacy and safety, People, Auto replies, Look and style, Reminders and tidying. The bot sends the list of settings; `dashgroups.js` / `public/dashboard-groups.js` draw them (new: `pairs` rows, `showIf`, one-line boxes for short text).
+- The dashboard holds only settings. Never show chats, saved or deleted messages on the site.

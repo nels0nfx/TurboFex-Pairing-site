@@ -9,18 +9,22 @@ const { dmText, dmMessages } = require('../server');
 
 const CREDS = { registered: true, me: { id: '2348012345678:5@s.whatsapp.net' }, noiseKey: { private: 'x' } };
 
-// stand-in for WhatsApp: gives a code, then "links"
+// stand-in for WhatsApp: gives a code, then "links". With 'hold' it waits for release() before linking, so a slow phone cannot miss the code or QR.
 function fakeEngine(behaviour = 'ok') {
+  let release;
+  const held = new Promise((r) => { release = r; });
+  if (behaviour !== 'hold') release();
   return {
+    release: () => release(),
     start(number, hooks, opts = {}) {
       setTimeout(() => {
         if (behaviour === 'refuse') return hooks.onFail('WhatsApp refused the pairing code (400 bad-request).');
         if (opts.method === 'qr') hooks.onQr('2@' + 'x'.repeat(60) + ',' + 'A'.repeat(43) + '=,' + 'B'.repeat(43) + '=,' + 'C'.repeat(43) + '=,1');
         else hooks.onCode('ABCD-EFGH');
-        setTimeout(() => {
+        held.then(() => setTimeout(() => {
           hooks.onPairing();
           setTimeout(() => { try { const text = hooks.onLinked(CREDS); if (hooks.onDm) hooks.onDm(!!text); } catch (e) { /* the site is already shut down */ } }, 20);
-        }, 20);
+        }, 20));
       }, 10);
       return { cancel() {} };
     },
@@ -29,10 +33,11 @@ function fakeEngine(behaviour = 'ok') {
 
 async function boot(env = {}, behaviour) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pairsite-test-'));
-  const app = createApp({ engine: fakeEngine(behaviour), dataDir, env: { PAIR_LIMIT: '50', OLD_SITE: 'on', ...env } });
+  const engine = fakeEngine(behaviour);
+  const app = createApp({ engine, dataDir, env: { PAIR_LIMIT: '50', OLD_SITE: 'on', ...env } });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
-  return { app, base, close: () => { app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return { app, base, release: engine.release, close: () => { app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
 }
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const until = async (fn, ms = 30000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error('timeout'); };
@@ -64,21 +69,22 @@ test('store: encrypted on disk, one-time, expiry, wrong secret', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('full flow: number -> code -> linked -> session ID -> bot download (once)', async () => {
-  const s = await boot();
+test('full flow: number -> code -> linked -> session ID -> bot download (once)', async (t) => {
+  const s = await boot({}, 'hold');
+  t.after(s.close);   // also when the test fails, so the run never hangs
   const r = await post(`${s.base}/api/pair`, { number: '+234 801 234 5678' });
   assert.strictEqual(r.status, 200);
   const { job } = await r.json();
   const code = await until(async () => { const j = await (await fetch(`${s.base}/api/job/${job}`)).json(); return j.state === 'code' || j.state === 'linking' ? j : null; });
   assert.strictEqual(code.code, 'ABCD-EFGH');
   assert.strictEqual(code.sessionId, null);
+  s.release();
   const done = await until(async () => { const j = await (await fetch(`${s.base}/api/job/${job}`)).json(); return j.state === 'linked' ? j : null; });
   assert.match(done.sessionId, /^TFX-/);
   const got = await fetch(`${s.base}/api/session/${done.sessionId}`);
   assert.strictEqual(got.status, 200);
   assert.deepStrictEqual(await got.json(), CREDS);
   assert.strictEqual((await fetch(`${s.base}/api/session/${done.sessionId}`)).status, 404, 'used once');
-  s.close();
 });
 
 test('refusal from WhatsApp is shown, bad input is rejected', async () => {
@@ -105,8 +111,9 @@ test('rate limit; a new attempt for the same number replaces the old one', async
   s.close();
 });
 
-test('QR mode: no number needed, a scannable QR picture is served, then linked', async () => {
-  const s = await boot();
+test('QR mode: no number needed, a scannable QR picture is served, then linked', async (t) => {
+  const s = await boot({}, 'hold');
+  t.after(s.close);   // also when the test fails, so the run never hangs
   const r = await post(`${s.base}/api/pair`, { method: 'qr' });
   assert.strictEqual(r.status, 200);
   const { job } = await r.json();
@@ -114,13 +121,13 @@ test('QR mode: no number needed, a scannable QR picture is served, then linked',
   assert.strictEqual(j.method, 'qr');
   assert.match(j.qr, /^data:image\/svg\+xml;base64,/);
   assert.match(Buffer.from(j.qr.split(',')[1], 'base64').toString(), /<svg[^>]*viewBox/);
+  s.release();
   const done = await until(async () => { const x = await (await fetch(`${s.base}/api/job/${job}`)).json(); return x.state === 'linked' ? x : null; });
   assert.match(done.sessionId, /^TFX-/);
   assert.strictEqual(done.qr, null);
   const after = await until(async () => { const x = await (await fetch(`${s.base}/api/job/${job}`)).json(); return x.dm !== null ? x : null; });
   assert.strictEqual(after.dm, true);
   assert.deepStrictEqual(await (await fetch(`${s.base}/api/session/${done.sessionId}`)).json(), CREDS);
-  s.close();
 });
 
 test('page and assets are served with safe headers', async () => {

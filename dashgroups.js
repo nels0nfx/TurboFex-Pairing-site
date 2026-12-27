@@ -5,7 +5,8 @@
 // against it, and the bot checks everything once more. The site only ever holds a group's handle (an opaque 16-letter code), its name and
 // size, never a group id, a member list or a member number. What it holds is kept in memory only: after a restart of the site the page
 // simply asks the bot again. Every snapshot carries the time it was taken, and the page shows it.
-const TYPES = ['toggle', 'select', 'number', 'text', 'words'];
+const TYPES = ['toggle', 'select', 'number', 'text', 'words', 'pairs'];
+const MAX_SET = 7500;   // a signed command to a bot is at most 8000 characters
 const GROUP_CMDS = ['groups', 'group.get', 'group.set', 'owner.get', 'owner.set'];
 const reH = /^[0-9a-f]{16}$/;
 const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g, ' ').trim().slice(0, n);
@@ -21,11 +22,23 @@ function cleanManifest(m) {
       if (!f || !/^[A-Za-z]{1,24}$/.test(String(f.key)) || !TYPES.includes(f.type)) continue;
       const o = { key: f.key, type: f.type, label: txt(f.label, 40) };
       if (f.hint) o.hint = txt(f.hint, 140);
-      if (f.type === 'select') { o.options = (Array.isArray(f.options) ? f.options : []).filter((s) => typeof s === 'string' && /^[a-z]{1,12}$/.test(s)).slice(0, 6); if (o.options.length < 2) continue; }
+      if (f.type === 'select') {
+        const raw = Array.isArray(f.options) ? f.options.slice(0, 30) : [], names = Array.isArray(f.labels) ? f.labels : [];
+        o.options = []; const labels = [];
+        raw.forEach((s, i) => { if (typeof s === 'string' && /^[a-z0-9]{1,16}$/.test(s)) { o.options.push(s); labels.push(txt(names[i], 60)); } });
+        if (o.options.length < 2) continue;
+        if (labels.every(Boolean)) o.labels = labels;
+      }
+      if (f.type === 'pairs') {
+        const int = (x, top) => Number.isInteger(x) && x >= 1 && x <= top;
+        if (!int(f.max, 50) || !int(f.kmax, 60) || !int(f.vmax, 1000) || !int(f.total, 5000)) continue;
+        o.max = f.max; o.kmax = f.kmax; o.vmax = f.vmax; o.total = f.total; o.klabel = txt(f.klabel, 30) || 'Word'; o.vlabel = txt(f.vlabel, 30) || 'Reply';
+      }
       if (f.type === 'number') { if (!Number.isInteger(f.min) || !Number.isInteger(f.max) || f.min >= f.max || Math.abs(f.max) > 1e6 || Math.abs(f.min) > 1e6) continue; o.min = f.min; o.max = f.max; o.unit = txt(f.unit, 16); }
       if (f.type === 'text') { if (!Number.isInteger(f.max) || f.max < 1 || f.max > 5000) continue; o.max = f.max; if (f.preview === 'welcome' || f.preview === 'goodbye') o.preview = f.preview; }
-      if (f.type === 'words') { if (!Number.isInteger(f.max) || f.max < 1 || f.max > 100 || !Number.isInteger(f.itemMin) || !Number.isInteger(f.itemMax) || f.itemMin < 1 || f.itemMax > 60) continue; o.max = f.max; o.itemMin = f.itemMin; o.itemMax = f.itemMax; }
+      if (f.type === 'words') { if (!Number.isInteger(f.max) || f.max < 1 || f.max > 100 || !Number.isInteger(f.itemMin) || !Number.isInteger(f.itemMax) || f.itemMin < 1 || f.itemMax > 60) continue; o.max = f.max; o.itemMin = f.itemMin; o.itemMax = f.itemMax; if (f.what === 'numbers') o.what = 'numbers'; }
       if (!o.label) continue;
+      if (Array.isArray(f.showIf) && /^[A-Za-z]{1,24}$/.test(String(f.showIf[0])) && /^[a-z0-9]{1,16}$/.test(String(f.showIf[1]))) o.showIf = [f.showIf[0], f.showIf[1]];   // shown only when another field has this choice
       fields.push(o);
     }
     const mod = { id: x.id, title: txt(x.title, 40) || x.id, about: txt(x.about, 140), fields };
@@ -44,6 +57,17 @@ function cleanValue(f, v) {
   if (f.type === 'select') return typeof v === 'string' && f.options.includes(v) ? v : undefined;
   if (f.type === 'number') return Number.isInteger(v) && v >= f.min && v <= f.max ? v : undefined;
   if (f.type === 'text') { if (typeof v !== 'string') return undefined; const t = v.replace(/\r/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim(); return t.length <= f.max ? t : undefined; }
+  if (f.type === 'pairs') {
+    if (!Array.isArray(v) || v.length > f.max) return undefined;
+    const out = [], seen = new Set(); let size = 0;
+    for (const p of v) {
+      if (!Array.isArray(p) || typeof p[0] !== 'string' || typeof p[1] !== 'string') return undefined;
+      const k = p[0].toLowerCase().replace(/\s+/g, ' ').trim(), t = p[1].replace(/\r/g, '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+      if (!k || k.length > f.kmax || !t || t.length > f.vmax || k === '__proto__' || seen.has(k)) return undefined;
+      seen.add(k); size += k.length + t.length; out.push([k, t]);
+    }
+    return size <= f.total ? out : undefined;
+  }
   if (f.type === 'words') {
     if (!Array.isArray(v) || v.length > f.max) return undefined;
     const out = [];
@@ -172,6 +196,7 @@ function createGroups(h) {
     const fm = fieldMap(o.manifest), keys = Object.keys(values), clean = {};
     if (!keys.length || keys.length > 20) return { status: 400, error: 'Nothing to save.' };
     for (const k of keys) { const f = Object.prototype.hasOwnProperty.call(fm, k) ? fm[k] : null; const v = f ? cleanValue(f, values[k]) : undefined; if (v === undefined) return { status: 400, error: 'One of the values is not allowed. Nothing was saved.' }; clean[k] = v; }
+    if (JSON.stringify(clean).length > MAX_SET) return { status: 400, error: 'That is too much to save at once. Make it shorter, or save one section at a time.' };
     const r = h.sendWrite(rec, acct, dev, 'owner.set', { set: clean }, `bot settings: ${keys.join(', ')}`.slice(0, 120));
     if (r.status === 200) o.set = { id: r.json.id, st: 'sent', note: '', at: now() };
     return r;

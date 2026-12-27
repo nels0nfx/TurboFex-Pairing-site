@@ -477,7 +477,7 @@
       tile('Groups', 'Welcome, filters, spam', 'groups', 'cyan', function () { goSec('groups'); }, !b.online),
       tile('Plugins', 'Turn on, off or add', 'plug', 'pink', function () { goSec('plugins'); }, !b.online),
       tile('Owner tools', 'Broadcast, keys, backup', 'tools', 'amber', function () { goSec('tools'); }, !b.online),
-      tile('Bot settings', 'Status and chatbot', 'sliders', 'vio', openOwner, !b.online)));
+      tile('Bot settings', 'Privacy, replies and more', 'sliders', 'vio', openOwner, !b.online)));
 
     var upd = el('div', { class: 'dh-card' }, el('h2', { text: 'Updates' }), el('p', { text: 'You have version ' + (b.version || '–') + '. Check first, then install if there is a new one. The bot restarts by itself after an update.' }),
       el('div', { class: 'dh-btns' },
@@ -536,7 +536,7 @@
     var grid = el('div', { class: 'dh-tiles' });
     [['Broadcast', 'Message every group', 'send', 'amber', function () { openTools('Broadcast'); }], ['API keys', 'See and change keys', 'key', 'cyan', function () { openTools('API keys'); }],
      ['Backup', 'Save or restore settings', 'archive', 'sky', function () { openTools('Backup'); }], ['Reset settings', 'Back to the defaults', 'reset', 'bad', function () { openTools('Reset settings'); }],
-     ['Bot settings', 'Status and chatbot', 'sliders', 'vio', openOwner], ['Group admins', 'Invite helpers', 'uplus', 'pink', openAdmins]].forEach(function (t) { grid.appendChild(tile(t[0], t[1], t[2], t[3], t[4], false)); });
+     ['Bot settings', 'Privacy, replies and more', 'sliders', 'vio', openOwner], ['Group admins', 'Invite helpers', 'uplus', 'pink', openAdmins]].forEach(function (t) { grid.appendChild(tile(t[0], t[1], t[2], t[3], t[4], false)); });
     show(el('p', { class: 'dh-small dh-note', text: 'Owner tools. Each change is announced to you in WhatsApp.' }), grid);
   }
   function renderGate() {

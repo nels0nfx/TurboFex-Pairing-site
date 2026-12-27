@@ -1,4 +1,5 @@
 CHANGED IN THE NEXT VERSION
+- NEW (pairsite v4.8.0): more Bot settings on the dashboard: privacy and safety, people, auto replies, look and style, reminders and tidying (bot 3.1.0 or newer).
 - NEW (pairsite v4.7.0): an optional "add a database" step on the Deploy and Install pages (Supabase, Neon, MongoDB or your host's own).
 - NEW (pairsite v4.7.0): the dashboard shows if a bot's database is saving, what is wrong if not, and has a Save now button (bot 3.0.0 or newer).
 - FIXED (pairsite v4.6.1): on the Bots page the bot name and details no longer run into the Online label, and the page no longer blinks.

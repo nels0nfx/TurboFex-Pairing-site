@@ -243,3 +243,7 @@ body.dhpage.dh-home .sec { margin-top: 0; }
 /* v4.7.0: the Database card */
 #dash a.dh-btn { text-decoration: none; }
 #dash .dh-card .dh-msg { margin: 14px 0 0; }
+
+/* v4.8.0: word-and-reply rows */
+#dash .dh-pairs { display: grid; gap: 10px; }
+#dash .dh-pair { display: grid; gap: 8px; border: 1px solid var(--line2); border-radius: 14px; padding: 10px; }
