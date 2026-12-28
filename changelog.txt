@@ -1,4 +1,6 @@
 CHANGED IN THE NEXT VERSION
+- FIXED (pairsite v4.12.0): security hardening. Visitors can no longer fake their address, one-time IDs and webhooks cannot be used twice, and signing out of the Developer Centre really ends that sign-in.
+- CHANGED (pairsite v4.12.0): rate limits are stricter against abuse and can be shared through Redis (optional).
 - FIXED (pairsite v4.11.0): the command numbers and version on the home and Bot pages now follow each new bot release by themselves.
 - FIXED (pairsite v4.11.0): the dashboard waits for your current settings before you can change them, so an old value cannot replace a new one.
 - CHANGED (pairsite v4.11.0): the dashboard asks the bot and saves much faster.

@@ -331,7 +331,7 @@ function start(number, hooks, opts = {}) {
       });
     };
     connect();
-  })().catch((err) => finish(hooks.onFail, `Could not start: ${err.message}`));
+  })().catch((err) => { log('could not start:', err.message); finish(hooks.onFail, 'Could not start right now. Please try again.'); });   // the details stay in the server log
 
   return { cancel: () => finish(null) };
 }

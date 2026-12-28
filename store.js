@@ -74,13 +74,13 @@ function makeStore({ dir, secret, ttlMs = DEFAULT_TTL_MS, oneTime = true }) {
       return null;
     }
     try {
-      const d = crypto.createDecipheriv('aes-256-gcm', keyOf(id), Buffer.from(rec.iv, 'base64'));
+      const d = crypto.createDecipheriv('aes-256-gcm', keyOf(id), Buffer.from(rec.iv, 'base64'), { authTagLength: 16 });   // a shortened tag is refused
       d.setAAD(Buffer.from('v2:' + rec.exp));
       d.setAuthTag(Buffer.from(rec.tag, 'base64'));
       const plain = Buffer.concat([d.update(Buffer.from(rec.data, 'base64')), d.final()]).toString('utf8');
       const creds = JSON.parse(plain);
-      // used immediately: removed in the same step, before the answer goes out (nothing can run in between)
-      if (oneTime) fs.rmSync(file, { force: true });
+      // used immediately. Removing the file is the claim: it succeeds for exactly one caller, also when two copies of the site share this folder
+      if (oneTime) fs.unlinkSync(file);
       return creds;
     } catch (err) {
       return null; // wrong key or an edited record: nothing is returned (the clean-up removes it when it expires)

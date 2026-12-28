@@ -75,7 +75,7 @@ function createBotStats({ dataDir, cloud, now = Date.now }) {
   async function handle(req, res, p, { ip, send, readBody, limited }) {
     if (!p.startsWith('/bot/')) return false;
     if (req.method !== 'POST' || !['/bot/register', '/bot/heartbeat', '/bot/forget', '/bot/rate'].includes(p)) { send(res, 404, { error: 'Not found.' }); return true; }
-    if (limited('bot' + p, ip, p === '/bot/register' ? 10 : 120, 3600 * 1000)) { send(res, 429, { error: 'Please wait.' }); return true; }
+    if (await limited('bot' + p, ip, p === '/bot/register' ? 10 : 120, 3600 * 1000)) { send(res, 429, { error: 'Please wait.' }); return true; }
     let body = {}; try { body = JSON.parse((await readBody(req, 8192)) || '{}'); } catch (e) { send(res, 400, { error: 'Bad request.' }); return true; }
     const r = p === '/bot/register' ? register() : p === '/bot/heartbeat' ? heartbeat(req.headers.authorization, body) : p === '/bot/rate' ? rate(req.headers.authorization, body) : forget(req.headers.authorization);
     send(res, r.status, r.error ? { error: r.error } : r.json); return true;

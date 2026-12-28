@@ -870,3 +870,38 @@ test('Plugin API 1.1: the new permissions and promote/demote events are accepted
   const { PERMS } = require('../registry');
   for (const p of ['user.dm', 'group.members', 'media.read', 'group.invite']) assert.ok(PERMS[p], p);
 });
+
+test('security: a signed-out developer cookie cannot be used again', async () => {
+  const t = await boot();
+  try {
+    const c = await t.signIn();
+    assert.ok((await t.req('GET', '/api/dev/me', t.dev(c))).json.user);
+    assert.strictEqual((await t.req('POST', '/api/dev/logout', { ...t.dev(c), body: {} })).status, 200);
+    assert.strictEqual((await t.req('GET', '/api/dev/me', t.dev(c))).json.user, null, 'a copy of the old cookie is useless');
+    assert.strictEqual((await t.req('POST', '/api/dev/submit', { ...t.dev(c), body: GOOD })).status, 401);
+    assert.ok((await t.req('GET', '/api/dev/me', t.dev(await t.signIn()))).json.user, 'signing in again works');
+  } finally { t.close(); }
+});
+
+test('security: a captured webhook cannot be replayed (same or new delivery id, at the same moment, or after a restart)', async () => {
+  const crypto = require('crypto');
+  const t = await boot();
+  let t2;
+  try {
+    const c = await t.signIn('good');
+    await t.req('POST', '/api/dev/hooks', { ...t.dev(c), body: { action: 'add', repo: 'https://github.com/alice/hello' } });
+    const { secret } = (await t.req('POST', '/api/dev/hooks', { ...t.dev(c), body: { action: 'secret' } })).json;
+    t.put('alice', 'hello', 'v1.0.0', '', manifest(), CODE);
+    const raw = JSON.stringify({ action: 'published', release: { tag_name: 'v1.0.0' }, repository: { full_name: 'alice/hello' } });
+    const send = async (base, id, body = raw, sig) => {
+      const r = await fetch(base + '/github/webhook?dev=42', { method: 'POST', headers: { 'content-type': 'application/json', 'x-github-event': 'release', 'x-github-delivery': id, 'x-hub-signature-256': sig || 'sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex') }, body });
+      return { status: r.status, json: await r.json() };
+    };
+    assert.strictEqual((await send(t.base, 'd-0', raw, 'sha256=' + '0'.repeat(64))).status, 401);
+    const all = await Promise.all(['d-1', 'd-1', 'd-2', 'd-3'].map((id) => send(t.base, id)));
+    assert.strictEqual(all.filter((x) => x.json.message === 'Sent for review.').length, 1, 'one submission only');
+    assert.strictEqual((await t.req('GET', '/api/dev/me', { cookie: c })).json.submissions.length, 1);
+    const dir = t.dataDir; t.close(); t2 = await boot({}, dir);
+    assert.match((await send(t2.base, 'd-9')).json.ignored, /already handled/);
+  } finally { t.close(); if (t2) t2.close(); }
+});

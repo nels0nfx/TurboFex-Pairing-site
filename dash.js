@@ -202,7 +202,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     if (p === '/api/bot/heartbeat' || p === '/api/bot/poll' || p === '/api/bot/result' || p === '/api/bot/dash/link' || p === '/api/bot/dash/unlink') {
       if (req.method !== 'POST') return send(res, 405, { error: 'Use POST.' }), true;
       if (!isOpen()) return closed(), true;
-      if (limited('dashbot', ip, 600, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (await limited('dashbot', ip, 600, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const auth = req.headers.authorization;
       if (p === '/api/bot/poll' || p === '/api/bot/result') {
         const b = await json(p === '/api/bot/result' ? 262144 : 8192); if (b === null) return send(res, 400, { error: 'Bad request.' }), true;
@@ -227,7 +227,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     // --- sign in ---
     if (p === '/api/dash/redeem' || p === '/api/dash/job-login') {
       if (req.method !== 'POST' || !csrf()) return send(res, 400, { error: 'Bad request.' }), true;
-      if (limited('dashin', ip, 20, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many tries. Wait a few minutes.' }), true;
+      if (await limited('dashin', ip, 20, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many tries. Wait a few minutes.' }), true;
       const b = await json(); if (!b) return send(res, 400, { error: 'Bad request.' }), true;
       let r = null;
       if (p === '/api/dash/redeem') r = redeem(b.token, req.headers['user-agent']);
@@ -239,7 +239,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
 
     if (p === '/api/dash/code-send' || p === '/api/dash/code-verify') {
       if (req.method !== 'POST' || !csrf()) return send(res, 400, { error: 'Bad request.' }), true;
-      if (limited(p === '/api/dash/code-send' ? 'dashcs' : 'dashcv', ip, p === '/api/dash/code-send' ? 6 : 20, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many tries. Wait a few minutes.' }), true;
+      if (await limited(p === '/api/dash/code-send' ? 'dashcs' : 'dashcv', ip, p === '/api/dash/code-send' ? 6 : 20, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many tries. Wait a few minutes.' }), true;
       const b = await json(); if (!b) return send(res, 400, { error: 'Bad request.' }), true;
       if (p === '/api/dash/code-send') { ctl.codeSend(b.number); return send(res, 200, { ok: true, minutes: 10 }), true; }   // the same answer whether or not a bot exists
       const r = ctl.codeVerify(b.number, b.code, req.headers['user-agent']);
@@ -254,13 +254,13 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     if (req.method === 'GET' && p.startsWith('/api/dash/bot/')) {
       const rec = me && reBot.test(p.slice(14)) ? bots.get(p.slice(14)) : null;
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
-      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (await limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       return send(res, 200, ctl.detail(rec, me.a.id)), true;
     }
     if (req.method === 'GET' && p.startsWith('/api/dash/tools/')) {   // /api/dash/tools/<botId>
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
-      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (await limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const bid = p.slice(16), rec = reBot.test(bid) ? bots.get(bid) : null;
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       const r = ctl.groups.toolsView(rec);
@@ -269,7 +269,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     }
     if (req.method === 'GET' && p.startsWith('/api/dash/admins/')) {   // /api/dash/admins/<botId>: the owner's list of group admins
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
-      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (await limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const bid = p.slice(17), rec = reBot.test(bid) ? bots.get(bid) : null;
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       const r = ctl.groups.adminsView(rec);
@@ -278,7 +278,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     }
     if (req.method === 'GET' && p.startsWith('/api/dash/plugins/')) {   // /api/dash/plugins/<botId>
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
-      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (await limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const bid = p.slice(18), rec = reBot.test(bid) ? bots.get(bid) : null;
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       const r = ctl.groups.pluginsView(rec);
@@ -287,7 +287,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     }
     if (req.method === 'GET' && p.startsWith('/api/dash/backup/')) {   // /api/dash/backup/<botId>: the packed file, once
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
-      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (await limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const bid = p.slice(17), rec = reBot.test(bid) ? bots.get(bid) : null;
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       const f = ctl.groups.backupFile(rec);
@@ -298,7 +298,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     }
     if (req.method === 'GET' && p.startsWith('/api/dash/owner/')) {   // /api/dash/owner/<botId>
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
-      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (await limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const bid = p.slice(16), rec = reBot.test(bid) ? bots.get(bid) : null;
       if (!rec || rec.acct !== me.a.id) return send(res, 404, { error: 'That bot is not on your account.' }), true;
       const r = ctl.groups.ownerView(rec);
@@ -306,7 +306,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     }
     if (req.method === 'GET' && p.startsWith('/api/dash/groups/')) {   // /api/dash/groups/<botId>[/<group handle>]
       if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
-      if (limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+      if (await limited('dashget', ip, 120, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
       const [bid, hd] = p.slice(17).split('/');
       const rec = reBot.test(bid || '') ? bots.get(bid) : null, acc = accessOf(rec, me.a);
       if (!acc) return send(res, 404, { error: 'That bot is not on your account.' }), true;
@@ -316,7 +316,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
     if (req.method !== 'POST') return send(res, 404, { error: 'Not found.' }), true;
     if (!csrf()) return send(res, 400, { error: 'Bad request.' }), true;
     if (!me) return send(res, 401, { error: 'Please sign in again.' }), true;
-    if (limited('dashact', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
+    if (await limited('dashact', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' }), true;
     const clear = () => res.setHeader('Set-Cookie', cookieHeader('', ctx.secure, 0));
 
     if (p === '/api/dash/logout') { sess.delete(me.s.id); drop('sess', me.s.id); clear(); return send(res, 200, { ok: true }), true; }

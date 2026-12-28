@@ -144,7 +144,12 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
     const m = /^(\d{1,12})\.(\d{10,14})\.([a-f0-9]{32})$/.exec(cookieOf(req, DEV_COOKIE));
     if (!m || Number(m[2]) < now() || !eq(m[3], mac('dev:' + m[1] + '.' + m[2]))) return null;
     const d = devs.get(m[1]);
-    return d && !d.blocked ? d : null;
+    return d && !d.blocked && !(d.ended || []).includes(Number(m[2])) ? d : null;   // signed-out cookies stay signed out
+  }
+  function endSession(req) {
+    const d = devOf(req); if (!d) return;
+    const exp = Number(cookieOf(req, DEV_COOKIE).split('.')[1]);
+    d.ended = [...(d.ended || []).filter((x) => x > now()), exp].slice(-50); save('dev', d);
   }
   const devCookie = (d) => { const exp = now() + DEV_DAYS * 86400 * 1000; return setCookie(DEV_COOKIE, `${d.githubId}.${exp}.${mac('dev:' + d.githubId + '.' + exp)}`, DEV_DAYS * 86400, '/'); };
 
@@ -153,19 +158,33 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
     const r = await fetchImpl(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(8000) });
     return r;
   }
+  // reads an answer piece by piece and stops as soon as it is too big, so a huge file is never held in memory (null: no stream to read)
+  async function limitedBody(r, max, why) {
+    if (!r.body || typeof r.body.getReader !== 'function') return null;
+    const reader = r.body.getReader(), parts = []; let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(parts);
+      size += value.length;
+      if (size > max) { reader.cancel().catch(() => {}); throw new Error(why); }
+      parts.push(Buffer.from(value));
+    }
+  }
   async function rawText(url, max) {
     const r = await gh(url, { headers: { 'user-agent': 'TurboFex-Pair' } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('GitHub answered ' + r.status);
-    const t = await r.text();
-    if (t.length > max) throw new Error('A file in your repository is too big (the plugin file can be up to 1 MB).');
-    return t;
+    const TOO_BIG = 'A file in your repository is too big (the plugin file can be up to 1 MB).';
+    const t = (await limitedBody(r, max * 4, TOO_BIG));
+    const text = t === null ? await r.text() : t.toString('utf8');
+    if (text.length > max) throw new Error(TOO_BIG);
+    return text;
   }
   async function rawBytes(url, max) {
     const r = await gh(url, { headers: { 'user-agent': 'TurboFex-Pair' } });
     if (r.status === 404) return null;
     if (!r.ok) throw new Error('GitHub answered ' + r.status);
-    const b = r.arrayBuffer ? Buffer.from(await r.arrayBuffer()) : Buffer.from(await r.text(), 'latin1');
+    const b = (await limitedBody(r, max, 'too big')) || (r.arrayBuffer ? Buffer.from(await r.arrayBuffer()) : Buffer.from(await r.text(), 'latin1'));
     if (b.length > max) throw new Error('too big'); return b;
   }
   const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -281,21 +300,45 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
     if (act === 'remove') { d.hooks = (d.hooks || []).filter((h) => h.repo !== String(b.repo || '')); save('dev', d); return { status: 200, hooks: hooksOf(d) }; }
     return { status: 400, error: 'Bad request.' };
   }
-  const seenDeliveries = new Set(), inflight = new Set();
+  const inflight = new Set();
+  // Replay protection kept on disk: a delivery id and a body are each accepted once for 30 days, also after a restart.
+  const hookDir = path.join(dir, 'hooks'), HOOK_KEEP = 30 * 86400000, HOOK_MAX = 5000;
+  fs.mkdirSync(hookDir, { recursive: true, mode: 0o700 });
+  let cleanedAt = 0;
+  function cleanClaims() {
+    if (now() - cleanedAt < 3600000) return; cleanedAt = now();
+    const all = [];
+    for (const f of fs.readdirSync(hookDir)) { const p = path.join(hookDir, f); try { const text = fs.readFileSync(p, 'utf8'); if (!text) continue; const at = Number(text); if (!(now() - at < HOOK_KEEP)) fs.rmSync(p, { force: true }); else all.push([at, p]); } catch (e) { /* gone already */ } }
+    for (const [, p] of all.sort((a, b) => a[0] - b[0]).slice(0, Math.max(0, all.length - HOOK_MAX))) fs.rmSync(p, { force: true });
+  }
+  // true for the first caller only ('wx' creates the file or fails, so two copies of the site cannot both take it)
+  function claim(key) {
+    const f = path.join(hookDir, crypto.createHash('sha256').update(key).digest('hex'));
+    try { fs.writeFileSync(f, String(now()), { flag: 'wx', mode: 0o600 }); return f; } catch (e) { if (e.code === 'EEXIST') return ''; throw e; }
+  }
   async function webhook(req, res, ctx) {
     const { send, readBody, limited, ip } = ctx;
-    if (limited('ghhook', ip, 200, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many requests.' });
-    let raw; try { raw = await readBody(req, 2 * 1024 * 1024); } catch (err) { return send(res, 413, { error: 'Too big.' }); }
+    if (await limited('ghhook', ip, 200, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many requests.' });
+    let bytes; try { bytes = await ctx.readBytes(req, 2 * 1024 * 1024); } catch (err) { return send(res, 413, { error: 'Too big.' }); }
+    const raw = bytes.toString('utf8');
     const devId = new URL(req.url, 'http://x').searchParams.get('dev') || '';
     const d = /^\d{1,12}$/.test(devId) ? devs.get(devId) : null;
     const sig = String(req.headers['x-hub-signature-256'] || '');
     // unknown developer and wrong signature look the same from outside
-    if (!d || !/^sha256=[a-f0-9]{64}$/.test(sig) || !eq(sig.slice(7), crypto.createHmac('sha256', hookSecret(d)).update(raw).digest('hex'))) return send(res, 401, { error: 'Bad signature.' });
+    if (!d || !/^sha256=[a-f0-9]{64}$/.test(sig) || !eq(sig.slice(7), crypto.createHmac('sha256', hookSecret(d)).update(bytes).digest('hex'))) return send(res, 401, { error: 'Bad signature.' });
     if (d.blocked) return send(res, 403, { error: 'This account cannot send plugins.' });
     const ev = String(req.headers['x-github-event'] || '');
     if (ev === 'ping') return send(res, 200, { ok: true, message: 'Connected. New release tags in your listed repositories will be sent for review.' });
     const did = String(req.headers['x-github-delivery'] || '').slice(0, 80);
-    if (did) { if (seenDeliveries.has(did)) return send(res, 200, { ok: true, ignored: 'This delivery was already handled.' }); seenDeliveries.add(did); if (seenDeliveries.size > 500) seenDeliveries.delete(seenDeliveries.values().next().value); }
+    cleanClaims();
+    const mine = [];
+    const taken = () => send(res, 200, { ok: true, ignored: 'This delivery was already handled.' });
+    for (const key of [did && 'id|' + d.githubId + '|' + did, 'body|' + d.githubId + '|' + ev + '|' + crypto.createHash('sha256').update(bytes).digest('hex')].filter(Boolean)) {
+      const f = claim(key);
+      if (!f) { for (const x of mine) fs.rmSync(x, { force: true }); return taken(); }
+      mine.push(f);
+    }
+    const release = () => { for (const x of mine) fs.rmSync(x, { force: true }); };   // it failed on our side: "Redeliver" on GitHub must work
     let p; try { p = JSON.parse(raw); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
     if (!p || typeof p !== 'object') return send(res, 400, { error: 'Bad request.' });
     let tag = '';
@@ -306,7 +349,7 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
     const full = String(p.repository && p.repository.full_name || '').toLowerCase();
     const h = (d.hooks || []).find((x) => x.repo.slice(GH.length).toLowerCase() === full);
     if (!h) return send(res, 200, { ok: true, ignored: 'That repository is not on your list in the Developer Centre.' });
-    if (paused) return send(res, 503, { error: 'The plugin store is paused for a little while.' });
+    if (paused) return release(), send(res, 503, { error: 'The plugin store is paused for a little while.' });
     const key = d.githubId + '|' + h.repo + '|' + tag;
     if (inflight.has(key)) return send(res, 200, { ok: true, ignored: 'Already being handled.' });
     if ([...subs.values()].some((s) => s.githubId === d.githubId && s.repo === h.repo && s.tag === tag && LIVE.includes(s.status))) return send(res, 200, { ok: true, ignored: 'That tag was already sent.' });
@@ -314,10 +357,12 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
     try {
       const out = await submit(d, { repo: h.repo, tag, folder: h.folder });
       const okay = out.status === 200;
+      if (out.status >= 500 || out.status === 429) release();
       const text = okay ? 'Sent for review.' : String(out.error || 'Not accepted.') + (out.problems && out.problems.length ? ' ' + out.problems.join('; ') : '');
       h.last = { tag: tag.slice(0, 60), ok: okay, text: text.slice(0, 300), at: now() }; save('dev', d);
       return send(res, okay ? 200 : out.status, okay ? { ok: true, message: text } : { ok: false, error: text.slice(0, 300) });
-    } finally { inflight.delete(key); }
+    } catch (err) { release(); throw err; }
+    finally { inflight.delete(key); }
   }
   function withdraw(d, id) {
     const s = subs.get(String(id));
@@ -572,7 +617,7 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
     }
     if (req.method === 'GET' && p === '/auth/github') {
       if (!configured) return redirect('/developers?e=off');
-      if (limited('devauth', ip, 20, 10 * 60 * 1000)) return redirect('/developers?e=wait');
+      if (await limited('devauth', ip, 20, 10 * 60 * 1000)) return redirect('/developers?e=wait');
       const state = crypto.randomBytes(18).toString('hex');
       const nx = new URL(req.url, 'http://x').searchParams.get('next');   // where to land after signing in (only these two pages)
       const to = 'https://github.com/login/oauth/authorize?' + new URLSearchParams({ client_id: clientId, redirect_uri: site + '/auth/github/callback', state, allow_signup: 'false' });
@@ -582,7 +627,7 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
       const q = new URL(req.url, 'http://x').searchParams;
       const clear = setCookie(OAUTH_COOKIE, 'x', 0, '/auth');
       if (!configured) return redirect('/developers?e=off', clear);
-      if (limited('devcb', ip, 20, 10 * 60 * 1000)) return redirect('/developers?e=wait', clear);
+      if (await limited('devcb', ip, 20, 10 * 60 * 1000)) return redirect('/developers?e=wait', clear);
       const ck = /^([a-f0-9]{36})\.([a-f0-9]{32})$/.exec(cookieOf(req, OAUTH_COOKIE));
       const state = String(q.get('state') || ''), code = String(q.get('code') || '');
       if (!ck || !eq(ck[1], state) || !eq(ck[2], mac('oauth:' + ck[1])) || !/^[A-Za-z0-9_-]{8,100}$/.test(code)) return redirect('/developers?e=login', clear);
@@ -602,7 +647,7 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
       return send(res, 200, d ? { configured, user: publicDev(d), submissions: mine(d), ratings: myRatings(d), ...(d.hooks && d.hooks.length ? { hooks: hooksOf(d) } : {}), ...(stats && Object.keys(stats).length ? { stats } : {}), ...(Object.keys(insights).length ? { insights } : {}) } : { configured, user: null }), true;
     }
     if (p === '/api/plugin-reviews' && req.method === 'GET') {
-      if (limited('reviews', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Please wait a moment.' }), true;
+      if (await limited('reviews', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Please wait a moment.' }), true;
       const id = new URL(req.url, 'http://x').searchParams.get('id') || '';
       return send(res, 200, rePlug.test(id) ? { rating: ratingOf(id), reviews: reviewsOf(id) } : { rating: null, reviews: [] }), true;
     }
@@ -613,23 +658,23 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
       const o = req.headers.origin; if (o) { try { sameSite = sameSite && new URL(o).host === req.headers.host; } catch (err) { sameSite = false; } }
       if (!sameSite) return send(res, 403, { error: 'Blocked.' }), true;
       if (paused && p !== '/api/dev/logout' && p !== '/api/dev/withdraw') return send(res, 503, { error: 'The plugin store is paused for a little while. Please try again later.' }), true;
-      if (p === '/api/dev/logout') return res.setHeader('Set-Cookie', setCookie(DEV_COOKIE, 'x', 0, '/')), send(res, 200, { ok: true }), true;
+      if (p === '/api/dev/logout') return endSession(req), res.setHeader('Set-Cookie', setCookie(DEV_COOKIE, 'x', 0, '/')), send(res, 200, { ok: true }), true;
       const d = devOf(req);
       if (!d) return send(res, 401, { error: 'Please sign in with GitHub first.' }), true;
-      if (limited('devpost', ip, 30, 10 * 60 * 1000)) return send(res, 429, { error: 'Please slow down a little.' }), true;
+      if (await limited('devpost', ip, 30, 10 * 60 * 1000)) return send(res, 429, { error: 'Please slow down a little.' }), true;
       let b; try { b = JSON.parse((await readBody(req)) || '{}') || {}; } catch (err) { return send(res, 400, { error: 'Bad request.' }), true; }
       const out = p === '/api/dev/submit' ? await submit(d, b) : p === '/api/dev/rate' ? await rate(d, b, ctx.listed || (async () => false)) : p === '/api/dev/report' ? await report(d, b, ctx.listed || (async () => false)) : p === '/api/dev/reply' ? reply(d, b) : p === '/api/dev/testcode' ? testCode(d, b) : p === '/api/dev/hooks' ? hooksAct(d, b) : withdraw(d, b.id);
       const { status, ...rest } = out; return send(res, status, rest), true;
     }
 
     if (p === '/api/test-plugin' && req.method === 'GET') {
-      if (limited('testplugin', ip, 20, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many tries.' }), true;
+      if (await limited('testplugin', ip, 20, 10 * 60 * 1000)) return send(res, 429, { error: 'Too many tries.' }), true;
       const out = takeTestCode(new URL(req.url, 'http://x').searchParams.get('code'));
       return out ? send(res, 200, out) : send(res, 404, { error: 'That code is not valid, was already used, or has run out.' }), true;
     }
     if (p.startsWith('/registry/') && req.method === 'GET') {   // the signed store files the bots download
       if (!autoOn) return send(res, 404, { error: 'Not found.' }), true;
-      if (limited('regfile', ip, 240, 60 * 1000)) return send(res, 429, { error: 'Too many tries.' }), true;
+      if (await limited('regfile', ip, 240, 60 * 1000)) return send(res, 429, { error: 'Too many tries.' }), true;
       let rel; try { rel = decodeURIComponent(p.slice('/registry/'.length)); } catch (err) { rel = ''; }
       const body = /^(index\.json(\.sig)?|plugins\/[a-z0-9-]{3,32}\/\d+\.\d+\.\d+\/[\w.-]{1,80})$/.test(rel) && !rel.includes('..') ? registryFile(rel) : null;
       if (!body) return send(res, 404, { error: 'Not found.' }), true;
@@ -637,7 +682,7 @@ function createDevCentre({ env = process.env, dataDir, secret, cloud = null, fet
     }
     if (p === '/api/registry/approved' || p === '/api/registry/published' || p === '/api/registry/backup') {
       if (!pullOn) return send(res, 404, { error: 'Not found.' }), true;
-      if (limited('regpull', ip, 30, 60 * 1000)) return send(res, 429, { error: 'Too many tries.' }), true;
+      if (await limited('regpull', ip, 30, 60 * 1000)) return send(res, 429, { error: 'Too many tries.' }), true;
       if (!pullAuthorized(req)) return send(res, 401, { error: 'Not allowed.' }), true;
       if (p.endsWith('backup') && req.method === 'GET') return send(res, 200, exportAll()), true;   // same file as the admin "Download backup", for the phone command
       if (p.endsWith('approved') && req.method === 'GET') return send(res, 200, { plugins: approvedForPull(), revocations: revocationsForPull(), collections }), true;

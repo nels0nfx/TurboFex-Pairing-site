@@ -13,6 +13,7 @@ const path = require('path');
 const { monitorEventLoopDelay } = require('perf_hooks');
 const phone = require('./phone');
 const A = require('./analytics');
+const { createNet } = require('./netsec');
 
 const PERMS = {
   viewer: ['view'],
@@ -86,10 +87,9 @@ function parseAccounts(raw) {
 }
 
 // ---------- the dashboard ----------
-function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, stopJob, version, defaults, cloud = null, devcentre = null, now = () => Date.now(), fleet }) {
+function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, stopJob, version, defaults, cloud = null, devcentre = null, now = () => Date.now(), fleet, netsec = createNet(env), limiter = null }) {
   const accounts = parseAccounts(env.ADMIN_ACCOUNTS);
   const enabled = accounts.length > 0;
-  const trustProxy = String(env.TRUST_PROXY || '') === '1';
   const PUBLIC = path.join(__dirname, 'public');
 
   const hmac = (kind, value) => crypto.createHmac('sha256', secret).update(kind + ':' + value).digest('hex');
@@ -166,6 +166,22 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
   const failList = (k) => { const l = (fails.get(k) || []).filter((t) => now() - t < WINDOW); fails.set(k, l); return l; };
   const noteFail = (ipId, user) => { failList('ip:' + ipId).push(now()); if (user) failList('user:' + user).push(now()); };
   const locked = (ipId, user) => failList('ip:' + ipId).length >= 8 || (user && failList('user:' + user).length >= 5);
+  // with shared rate limits (REDIS_URL) the failed tries of every copy of the site count together
+  const lockedShared = async (ipId, user) => !!(limiter && limiter.shared) && ((await limiter.count('admin-fail-ip', ipId, WINDOW)) >= 8 || (!!user && (await limiter.count('admin-fail-user', user, WINDOW)) >= 5));
+  const noteShared = (ipId, user) => { if (limiter && limiter.shared) { limiter.add('admin-fail-ip', ipId, WINDOW); if (user) limiter.add('admin-fail-user', user, WINDOW); } };
+  // a 6-digit code works once, also after a restart or on another copy of the site: the first to create this file owns the code
+  const usedDir = path.join(dataDir, 'totp-used');
+  function claimCode(user, totp, step) {
+    const id = user + '_' + crypto.createHash('sha256').update(totp).digest('hex').slice(0, 8);   // a new authenticator secret starts fresh
+    try {
+      fs.mkdirSync(usedDir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(usedDir, id + '_' + step), '', { flag: 'wx', mode: 0o600 });
+      for (const f of fs.readdirSync(usedDir)) if (Number(f.split('_').pop()) < step - 5) fs.rmSync(path.join(usedDir, f), { force: true });
+      return true;
+    } catch (err) { if (err.code !== 'EEXIST') console.error('Admin sign-in: could not record a used code:', err.message); return false; }
+  }
+  // a new sign-in never keeps the session the browser came in with
+  const endOldSession = (req) => { const old = cookieOf(req); if (old) sessions.delete(old); };
   const sweeper = setInterval(() => {
     for (const [k, s] of sessions) if (now() - s.last > SESSION_IDLE_MS || now() - s.created > SESSION_MAX_MS) sessions.delete(k);
     for (const [k, t] of tickets) if (t.exp < now()) tickets.delete(k);
@@ -303,7 +319,7 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
   const HEAD = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
   const json = (res, status, body, extra = {}) => { res.writeHead(status, { ...HEAD, 'Content-Type': 'application/json; charset=utf-8', ...extra }); res.end(JSON.stringify(body)); };
   const cookieOf = (req) => { const m = new RegExp('(?:^|;\\s*)' + COOKIE + '=([a-f0-9]{64})').exec(req.headers.cookie || ''); return m ? m[1] : null; };
-  const isHttps = (req) => !!req.socket.encrypted || (trustProxy && String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+  const isHttps = netsec.isHttps;
   const setCookie = (req, sid, maxAge) => `${COOKIE}=${sid}; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isHttps(req) ? '; Secure' : ''}`;
   // "trust this device": a signed cookie that lets this phone skip the 6-digit code (the password is still asked) for 30 days.
   // It is tied to the account's 2FA key and a counter the owner can bump ("forget trusted devices"), so it can be cancelled at any time.
@@ -338,17 +354,19 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
     // it only lets the phone's browser see a real form submission, which is what makes it offer to save the password.
     if (post && route === 'noop') { req.resume(); res.writeHead(200, { ...HEAD, 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': HEAD['Content-Security-Policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'") }); res.end('<!doctype html><meta charset="utf-8"><title>ok</title>'); return true; }
     if (post && !sameOrigin(req)) { json(res, 403, { error: 'Blocked.' }); return true; }
+    if (post && limiter && (await limiter.hit('admin-post', ipId, 120, 60 * 1000))) { json(res, 429, { error: 'Too many requests. Wait a minute.' }); return true; }
     const body = async () => { try { return JSON.parse((await ctx.readBody(req)) || '{}') || {}; } catch (err) { return null; } };
 
     // --- sign-in (no session needed) ---
     if (post && route === 'login') {
       const b = await body(); if (!b) return json(res, 400, { error: 'Bad request.' }), true;
       const user = String(b.user || '').toLowerCase().slice(0, 40);
-      if (locked(ipId, user)) { events.record('admin.locked', { client: ipId, ipm: maskIp(ip) }); json(res, 429, { error: 'Too many attempts. Try again later.' }); return true; }
+      if ((await lockedShared(ipId, user)) || locked(ipId, user)) { events.record('admin.locked', { client: ipId, ipm: maskIp(ip) }); json(res, 429, { error: 'Too many attempts. Try again later.' }); return true; }
       const acct = accounts.find((a) => a.user === user);
       const ok = checkPassword(String(b.password || '').slice(0, 200), acct ? acct.hash : DUMMY_HASH) && !!acct;
-      if (!ok) { noteFail(ipId, user); events.record('admin.login_failed', { client: ipId, ipm: maskIp(ip), stage: 'password' }); audit(user || '?', '', 'login.failed', 'password', '', ipId); json(res, 401, { error: 'Wrong username or password.' }); return true; }
+      if (!ok) { noteFail(ipId, user); noteShared(ipId, user); events.record('admin.login_failed', { client: ipId, ipm: maskIp(ip), stage: 'password' }); audit(user || '?', '', 'login.failed', 'password', '', ipId); json(res, 401, { error: 'Wrong username or password.' }); return true; }
       if (isTrusted(req, acct)) {   // known device: password was enough
+        endOldSession(req);
         const sid = crypto.randomBytes(32).toString('hex'), csrf = crypto.randomBytes(24).toString('hex');
         sessions.set(sid, { user: acct.user, role: acct.role, csrf, created: now(), last: now(), client: ipId });
         audit(acct.user, acct.role, 'login', '', 'trusted device', ipId);
@@ -362,15 +380,17 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
       const b = await body(); if (!b) return json(res, 400, { error: 'Bad request.' }), true;
       const t = tickets.get(String(b.ticket || ''));
       if (!t || t.exp < now() || t.client !== ipId) { json(res, 401, { error: 'Sign in again.' }); return true; }
-      if (locked(ipId, t.user)) { events.record('admin.locked', { client: ipId, ipm: maskIp(ip) }); json(res, 429, { error: 'Too many attempts. Try again later.' }); return true; }
+      if ((await lockedShared(ipId, t.user)) || locked(ipId, t.user)) { events.record('admin.locked', { client: ipId, ipm: maskIp(ip) }); json(res, 429, { error: 'Too many attempts. Try again later.' }); return true; }
       const acct = accounts.find((a) => a.user === t.user);
       const step = acct ? totpVerify(acct.totp, String(b.code || '').replace(/\s/g, '')) : -1;
-      if (step < 0 || step <= acct.lastStep) {   // wrong code, or this very code was already used (no replay)
-        t.tries++; noteFail(ipId, t.user); if (t.tries >= 5) tickets.delete(String(b.ticket));
+      if (tickets.get(String(b.ticket)) !== t) { json(res, 401, { error: 'Sign in again.' }); return true; }   // used while this request waited
+      if (step < 0 || step <= acct.lastStep || !claimCode(acct.user, acct.totp, step)) {   // wrong code, or this very code was already used (no replay)
+        t.tries++; noteFail(ipId, t.user); noteShared(ipId, t.user); if (t.tries >= 5) tickets.delete(String(b.ticket));
         events.record('admin.login_failed', { client: ipId, ipm: maskIp(ip), stage: '2fa' }); audit(t.user, acct ? acct.role : '', 'login.failed', '2fa', '', ipId);
         json(res, 401, { error: 'That code is not right.' }); return true;
       }
       acct.lastStep = step; tickets.delete(String(b.ticket));
+      endOldSession(req);
       const sid = crypto.randomBytes(32).toString('hex'), csrf = crypto.randomBytes(24).toString('hex');
       sessions.set(sid, { user: acct.user, role: acct.role, csrf, created: now(), last: now(), client: ipId });
       audit(acct.user, acct.role, 'login', '', b.trust === true ? 'device trusted for 30 days' : '', ipId);

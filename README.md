@@ -16,7 +16,7 @@ cd pairsite
 npm install
 node server.js        # PORT=3000 by default
 ```
-Settings are in `.env.example` (all optional). Keep `data/secret.key` safe, or set `SITE_SECRET` yourself: without it saved sessions cannot be read. Set `TRUST_PROXY=1` when the site is behind a proxy.
+Settings are in `.env.example` (all optional). Keep `data/secret.key` safe, or set `SITE_SECRET` yourself: without it saved sessions cannot be read. Set `TRUST_PROXY=1` when the site is behind a proxy (Caddy on the same server needs only this). Set `PUBLIC_URL` to the site's address.
 
 ## Use it from the bot
 Before you share the bot, write your site's address once in `config.js` (`pairSiteUrl: 'https://your-site.onrender.com'`). Then users only set one thing on the bot (panel variable):

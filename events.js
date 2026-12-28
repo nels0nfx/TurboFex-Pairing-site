@@ -56,7 +56,19 @@ function createEvents({ dir, retentionMs = 7 * 24 * 3600 * 1000, memMax = 150000
   }
   // used when the saved copy is read back from the database: merged upwards, never replacing
   function mergeDaily(rec) { const c = A.cleanDaily(rec); if (!c) return; daily.set(c.day, A.mergeMax(daily.get(c.day), c)); }
+  // refusals can be caused by anyone as fast as they like: only the first 60 a minute of each kind per visitor are written down
+  const NOISY = new Set(['pair.limited', 'pair.blocked', 'pair.maintenance', 'pair.busy', 'pair.invalid', 'admin.locked', 'session.fetch']);
+  const noise = new Map(); let noiseFrom = 0;
+  function tooNoisy(type, f) {
+    if (!NOISY.has(type) || (type === 'session.fetch' && f.ok !== false)) return false;
+    if (now() - noiseFrom > 60000) { noise.clear(); noiseFrom = now(); }
+    const k = type + '|' + (f.client || '') + '|' + (f.detail || ''), n = noise.get(k) || 0;
+    if (n === 0 && noise.size >= 5000) return true;
+    noise.set(k, n + 1);
+    return n >= 60;
+  }
   function record(type, fields = {}) {
+    if (tooNoisy(type, fields)) return null;
     const e = { eid: crypto.randomBytes(8).toString('hex'), t: now(), type, ...fields };
     list.push(e);
     if (list.length > memMax) { list = list.slice(-Math.floor(memMax * 0.9)); truncated = true; }

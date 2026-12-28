@@ -164,8 +164,9 @@ function createFleet({ dataDir, secret, cloud, dash, now = Date.now }) {
   async function handle(req, res, p, { ip, send, readBody, limited }) {
     if (req.method === 'GET' && p === '/api/fleet/key') return send(res, 200, { key: publicKey }), true;
     if (req.method !== 'POST' || (p !== '/api/fleet/check' && p !== '/api/fleet/stamp')) return false;
-    if (limited('fleet' + p, ip, p === '/api/fleet/check' ? 600 : 30, 60 * 1000)) return send(res, 429, { error: 'Please wait.' }), true;
+    if (await limited('fleet' + p, ip, p === '/api/fleet/check' ? 600 : 30, 60 * 1000)) return send(res, 429, { error: 'Please wait.' }), true;
     let b; try { b = JSON.parse((await readBody(req, 4096)) || '{}'); } catch (e) { return send(res, 400, { error: 'Bad request.' }), true; }
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Bad request.' }), true;
     if (p === '/api/fleet/stamp') {   // a bot that was already connected before stamps existed: it proves itself with its dashboard key
       const d = dash && dash._ ? dash._.botAuth(req.headers.authorization) : null;
       if (!d) return send(res, 401, { error: 'Unknown bot.' }), true;

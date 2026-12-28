@@ -17,6 +17,8 @@ const { createBotStats } = require('./botstats');
 const { createFleet } = require('./botadmin');
 const { createDash } = require('./dash');
 const { createNextUi } = require('./nextui');
+const { createNet, limitKey } = require('./netsec');
+const { createLimiter } = require('./ratelimit');
 
 const PUBLIC = path.join(__dirname, 'public');
 const VERSION = require('./package.json').version;
@@ -89,20 +91,18 @@ function createApp(opts = {}) {
   let secret = env.SITE_SECRET;
   if (!secret) {
     const f = path.join(dataDir, 'secret.key');
-    if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+    // 'wx': when two copies start together only one writes the key, and both read the same one
+    try { fs.writeFileSync(f, crypto.randomBytes(32).toString('hex'), { mode: 0o600, flag: 'wx' }); } catch (err) { if (err.code !== 'EEXIST') throw err; }
     secret = fs.readFileSync(f, 'utf8').trim();
-  }
+    if (secret.length < 32) throw new Error('data/secret.key is damaged. Restore it, or delete it to make a new one (saved sessions and stamps then stop working).');
+  } else if (String(secret).length < 16) console.warn('WARNING: SITE_SECRET is very short. Use at least 32 random characters.');
+  const netsec = createNet(env);
+  const limiter = opts.limiter || createLimiter({ env });
   const deployData = require('./public/deploy-data.js');
   const DOWNLOADS = opts.downloadsDir || path.join(__dirname, 'downloads');
   const picks = new Map();   // visitor:host:day -> time (so a host is counted once per visitor per day)
   const tokens = new Map();  // sha256(online token) -> { digits, jobId, at, reported }: lets a bot that collected a login say it is online
-  // the address people reach this site on (set PUBLIC_URL on the host to pin it; otherwise taken from the request, and only if it looks like a normal address)
-  const publicUrl = (req) => {
-    const fixed = String(env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
-    if (/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(fixed)) return fixed;
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim(), proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (/^(localhost|127\.|\[::1\])/.test(host) ? 'http' : 'https');
-    return /^[a-z0-9.-]+(:\d+)?$/i.test(host) && /^https?$/.test(proto) ? proto + '://' + host : '';
-  };
+  const publicUrl = netsec.publicUrl;   // PUBLIC_URL pins it; see netsec.js
   const hostingMeta = () => { try { const m = JSON.parse(fs.readFileSync(path.join(DOWNLOADS, 'hosting.json'), 'utf8')); return m && m.sha256 && m.file && m.size ? m : null; } catch (err) { return null; } };
 const store = makeStore({
     dir: path.join(dataDir, 'sessions'),
@@ -112,7 +112,6 @@ const store = makeStore({
   });
   try { store.sweep(); } catch (err) { /* clear anything that expired while the site was off */ }
   const engine = opts.engine || require('./engine');
-  const trustProxy = String(env.TRUST_PROXY || '') === '1';
   const pairLimit = Number(env.PAIR_LIMIT) || 10;   // a few "Try again" taps must still work
   const maxJobs = Number(env.MAX_JOBS) || 15;
 
@@ -124,7 +123,7 @@ const store = makeStore({
   const admin = createAdmin({
     env, dataDir: path.join(dataDir, 'admin'), secret, store, events, version: VERSION, cloud, devcentre,
     jobs: () => [...jobs.values()], stopJob: (j, m) => stopJob(j, m), fleet: () => fleet,
-    defaults: { pair: pairLimit, number: Number(env.NUMBER_LIMIT) || 5, maxJobs },
+    defaults: { pair: pairLimit, number: Number(env.NUMBER_LIMIT) || 5, maxJobs }, netsec, limiter,
   });
   const dash = opts.dash || createDash({ env, dataDir, secret, cloud, events, maskNum: admin.maskNum });   // user accounts and the dashboard (see dash.js)
   const fleet = createFleet({ dataDir, secret, cloud, dash });   // the owner's bot control (see botadmin.js)
@@ -132,24 +131,14 @@ const store = makeStore({
   const registry = opts.registry || (devcentre.autoOn
     ? createRegistry({ env: { ...env, REGISTRY_URL: 'local:///', REGISTRY_PUBLIC_KEY: devcentre.signingPublicKey }, fetcher: async (url) => { const b = devcentre.registryFile(String(url).slice('local:///'.length)); if (!b) throw new Error('status 404'); return b; } })
     : createRegistry({ env }));   // the signed plugin list for the Plugins page
-  const hits = new Map(); // "kind:ip" -> [timestamps]
   const rids = new Map(); // "client:rid" -> { job, at }  (so a repeated request is answered with the same attempt)
   const nextUi = createNextUi({ dir: opts.nextDir || env.NEXT_UI_DIR || path.join(__dirname, 'web', 'dist'), env }); // the new interface under /next (does nothing until it is built)
 
   // allows `max` hits per `windowMs` for one visitor
   const botstats = opts.botstats || createBotStats({ dataDir, cloud });   // anonymous statistics from bots whose owner turned them on
-  const limited = (kind, ip, max, windowMs) => {
-    const key = `${kind}:${ip}`;
-    const now = Date.now();
-    const list = (hits.get(key) || []).filter((t) => now - t < windowMs);
-    if (list.length >= max) {
-      hits.set(key, list);
-      return true;
-    }
-    list.push(now);
-    hits.set(key, list);
-    return false;
-  };
+  // IPv6 visitors are counted per /64. Returns true (or a promise of true) when over the limit: callers always await it.
+  const limited = (kind, ip, max, windowMs) => limiter.hit(kind, limitKey(ip), max, windowMs);
+  const cap = (map, max) => { for (const k of map.keys()) { if (map.size <= max) break; map.delete(k); } };   // oldest first: no list grows without end
 
   // page visits for the admin dashboard only: one line per visitor per 10 minutes (masked address + short fingerprint, same as the rest of the log)
   const visitSeen = new Map();
@@ -163,7 +152,7 @@ const store = makeStore({
       events.record('site.visit', { client, ipm: admin.maskIp(ipOf(req)), page: p });
     } catch (err) { /* never break a page */ }
   }
-  const ipOf = (req) => (trustProxy && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || 'unknown';
+  const ipOf = netsec.clientIp;
 
   const send = (res, status, body, type = 'application/json; charset=utf-8', csp = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'") => {
     res.writeHead(status, {
@@ -172,12 +161,13 @@ const store = makeStore({
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': /frame-ancestors 'self'/.test(csp) ? 'SAMEORIGIN' : 'DENY',
       'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': csp,
+      'Content-Security-Policy': csp + "; base-uri 'none'; form-action 'self'",
     });
     res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
   };
 
-  const readBody = (req, max = 2048) =>
+  const readBody = (req, max = 2048) => readBytes(req, max).then((b) => b.toString('utf8'));
+  const readBytes = (req, max = 2048) =>
     new Promise((resolve, reject) => {
       let size = 0;
       const chunks = [];
@@ -188,7 +178,7 @@ const store = makeStore({
           req.destroy();
         } else chunks.push(c);
       });
-      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      req.on('end', () => resolve(Buffer.concat(chunks)));
       req.on('error', reject);
     });
 
@@ -295,10 +285,22 @@ const store = makeStore({
     if (kind && wasOpen && job.ev) job.ev('pair.cancelled', { detail: kind });
   }
 
+  const foreignOrigin = (req) => {
+    const o = req.headers.origin; if (!o) return false;
+    let host; try { host = new URL(o).host; } catch (err) { return true; }
+    const own = [req.headers.host, netsec.fromProxy(req) ? req.headers['x-forwarded-host'] : '', publicUrl(req).replace(/^https?:\/\//, '')];
+    return !own.includes(host);
+  };
+  // a request body as an object. Anything that is not a JSON object is a bad request, never a crash.
+  const readJson = async (req, max) => { const v = JSON.parse((await readBody(req, max)) || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
     const ip = ipOf(req);
+    if (netsec.isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+    // another website cannot make a visitor's browser start, cancel or report things here (bots and scripts send no Origin)
+    if (req.method === 'POST' && (p === '/api/pair' || p.startsWith('/api/cancel/') || p === '/api/deploy/choose') && foreignOrigin(req)) return send(res, 403, { error: 'Blocked.' });
     if (await admin.handle(req, res, p, { ip, readBody })) return;   // the admin dashboard (answers 404 unless admin accounts are configured)
 
     if (req.method === 'GET' && p === '/health') return send(res, 200, { ok: true, version: VERSION, sessionMinutes: Math.round(store.ttlMs / 600) / 100 });
@@ -308,7 +310,7 @@ const store = makeStore({
 
     // README.md / CHANGELOG.md of a plugin version (only text that matches the signed index)
     if (req.method === 'GET' && p === '/api/plugin-doc') {
-      if (limited('plugindoc', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Please wait a moment.' });
+      if (await limited('plugindoc', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Please wait a moment.' });
       if (devcentre.isPaused()) return send(res, 200, { paused: true });
       try {
         const u = new URL(req.url, 'http://x'); const text = await registry.doc(u.searchParams.get('id'), u.searchParams.get('v'), u.searchParams.get('f'));
@@ -318,7 +320,7 @@ const store = makeStore({
 
     // the logo of a plugin version (only a picture that matches the signed index)
     if (req.method === 'GET' && p === '/api/plugin-icon') {
-      if (limited('pluginicon', ip, 300, 60 * 1000)) { res.writeHead(429); return res.end(); }
+      if (await limited('pluginicon', ip, 300, 60 * 1000)) { res.writeHead(429); return res.end(); }
       try {
         const u = new URL(req.url, 'http://x'); const png = await registry.icon(u.searchParams.get('id'), u.searchParams.get('v'));
         if (!png) { res.writeHead(404); return res.end(); }
@@ -328,7 +330,7 @@ const store = makeStore({
 
     // the Playground asks the same file check the Developer Centre uses (the sandbox itself runs in the visitor's browser)
     if (req.method === 'POST' && p === '/api/playground/check') {
-      if (limited('pgcheck', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Please wait a moment.' });
+      if (await limited('pgcheck', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Please wait a moment.' });
       let b; try { b = JSON.parse(await readBody(req, 1.2 * 1024 * 1024)); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
       if (!b || typeof b.manifest !== 'string' || typeof b.code !== 'string' || b.manifest.length > 64 * 1024 || b.code.length > 1024 * 1024) return send(res, 400, { error: 'Bad request.' });
       const c = checkPlugin(b.manifest, b.code);
@@ -337,7 +339,7 @@ const store = makeStore({
 
     // a screenshot of a plugin version (only a picture that matches the signed index)
     if (req.method === 'GET' && p === '/api/plugin-shot') {
-      if (limited('pluginshot', ip, 120, 60 * 1000)) { res.writeHead(429); return res.end(); }
+      if (await limited('pluginshot', ip, 120, 60 * 1000)) { res.writeHead(429); return res.end(); }
       try {
         const u = new URL(req.url, 'http://x'); const png = await registry.shot(u.searchParams.get('id'), u.searchParams.get('v'), u.searchParams.get('n'));
         if (!png) { res.writeHead(404); return res.end(); }
@@ -347,7 +349,7 @@ const store = makeStore({
 
     // the plugin list (read from the signed registry; see registry.js)
     if (req.method === 'GET' && p === '/api/plugins') {
-      if (limited('plugins', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Please wait a moment.' });
+      if (await limited('plugins', ip, 60, 60 * 1000)) return send(res, 429, { error: 'Please wait a moment.' });
       if (devcentre.isPaused()) return send(res, 200, { paused: true, total: 0, plugins: [] });
       try {
         const view = await registry.list();
@@ -363,7 +365,7 @@ const store = makeStore({
     }
 
     // the Developer Centre: GitHub sign-in, plugin submissions, and the phone command's download (see devcentre.js)
-    if ((p === '/github/webhook' || p.startsWith('/auth/') || p.startsWith('/api/dev/') || p.startsWith('/api/registry/') || p.startsWith('/registry/') || p === '/api/plugin-reviews' || p === '/api/test-plugin') && await devcentre.handle(req, res, p, { ip, send, readBody, limited, statsOf: botstats.of, listed: async (id) => { try { return (await registry.list()).plugins.some((x) => x.id === id); } catch (e) { return false; } } })) return;
+    if ((p === '/github/webhook' || p.startsWith('/auth/') || p.startsWith('/api/dev/') || p.startsWith('/api/registry/') || p.startsWith('/registry/') || p === '/api/plugin-reviews' || p === '/api/test-plugin') && await devcentre.handle(req, res, p, { ip, send, readBody, readBytes, limited, statsOf: botstats.of, listed: async (id) => { try { return (await registry.list()).plugins.some((x) => x.id === id); } catch (e) { return false; } } })) return;
 
     if (p.startsWith('/bot/') && await botstats.handle(req, res, p, { ip, send, readBody, limited })) return;   // bots report anonymous counts here
 
@@ -375,14 +377,14 @@ const store = makeStore({
       if (admin.blocked({ client: who.client })) { events.record('pair.blocked', { ...who, detail: 'visitor' }); return send(res, 403, { error: 'Pairing is not available from this connection.' }); }
       let body;
       try {
-        body = JSON.parse((await readBody(req)) || '{}');
+        body = await readJson(req);
       } catch (err) {
         return send(res, 400, { error: 'Bad request.' });
       }
       // a request the page sent again (a retry after a slow network) carries the same "rid": it gets the same attempt back and is NOT counted again
       const rid = typeof body.rid === 'string' && /^[A-Za-z0-9_-]{8,48}$/.test(body.rid) ? who.client + ':' + body.rid : null;
       if (rid && rids.has(rid)) { const old = jobs.get(rids.get(rid).job); if (old) return send(res, 200, { job: old.id, repeated: true }); rids.delete(rid); }
-      if (limited('pair', ip, admin.limits().pair, 15 * 60 * 1000)) { events.record('pair.limited', { ...who, detail: 'visitor' }); return send(res, 429, { error: 'Too many tries. Please wait a few minutes.' }); }
+      if (await limited('pair', ip, admin.limits().pair, 15 * 60 * 1000)) { events.record('pair.limited', { ...who, detail: 'visitor' }); return send(res, 429, { error: 'Too many tries. Please wait a few minutes.' }); }
       const method = body.method === 'qr' ? 'qr' : 'code';
       let number = '';
       if (method === 'code') {
@@ -393,21 +395,23 @@ const store = makeStore({
         if (fleet.numberBan(number)) { events.record('pair.blocked', { ...who, method, detail: 'banned bot' }); return send(res, 403, { error: 'This number is banned from TurboFex.' }); }
         if (admin.blocked({ num: who.num })) { events.record('pair.blocked', { ...who, method, detail: 'number' }); return send(res, 403, { error: 'Pairing is not available for this number.' }); }
         // abuse guard: one number can only be tried so often (counted by a one-way hash, the number itself is never kept)
-        if (limited('num', phone.hashOf(number, hashSecret), numberLimit(), 15 * 60 * 1000)) { events.record('pair.limited', { ...who, method, detail: 'number' }); return send(res, 429, { error: 'Too many attempts for this number. Please wait a few minutes before trying again.' }); }
+        if (await limited('num', phone.hashOf(number, hashSecret), numberLimit(), 15 * 60 * 1000)) { events.record('pair.limited', { ...who, method, detail: 'number' }); return send(res, 429, { error: 'Too many attempts for this number. Please wait a few minutes before trying again.' }); }
         // the same number asking again means the person started over: stop the old attempt instead of blocking them
         for (const j of active()) if (j.number === number) stopJob(j, 'Replaced by a new attempt.', 'replaced');
       }
+      // with shared rate limits the checks above take a moment: the same retry may have been answered meanwhile
+      if (rid && rids.has(rid) && jobs.has(rids.get(rid).job)) return send(res, 200, { job: rids.get(rid).job, repeated: true });
       if (active().length >= admin.limits().maxJobs) { events.record('pair.busy', { ...who, method }); return send(res, 503, { error: 'The site is busy. Try again in a minute.' }); }
       let job;
       try { job = startJob(number, method, who); } catch (err) { events.record('pair.failed', { ...who, method, detail: 'could not start' }); return send(res, 500, { error: 'Could not start. Please try again.' }); }
       events.record('pair.start', { ...who, method });   // only now: the attempt really exists
-      if (rid) { rids.set(rid, { job: job.id, at: Date.now() }); }
+      if (rid) { rids.set(rid, { job: job.id, at: Date.now() }); cap(rids, 5000); }
       return send(res, 200, { job: job.id });
     }
 
     // 1b) "Try again" / "Start over": the page stops the attempt it no longer needs (the job id is random and only the page that started it knows it)
     if (req.method === 'POST' && p.startsWith('/api/cancel/')) {
-      if (limited('cancel', ip, 30, 15 * 60 * 1000)) return send(res, 429, { error: 'Too many tries.' });
+      if (await limited('cancel', ip, 30, 15 * 60 * 1000)) return send(res, 429, { error: 'Too many tries.' });
       const job = jobs.get(p.slice('/api/cancel/'.length));
       if (job && !job.doneAt) stopJob(job, 'Replaced by a new attempt.', 'user');
       return send(res, 200, { ok: true });
@@ -415,6 +419,7 @@ const store = makeStore({
 
     // 2) the page asks how it is going
     if (req.method === 'GET' && p.startsWith('/api/job/')) {
+      if (await limited('job', ip, 900, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' });
       const job = jobs.get(p.slice('/api/job/'.length));
       if (!job) return send(res, 404, { error: 'Not found. Start again.' });
       let qr = null;
@@ -433,17 +438,17 @@ const store = makeStore({
     // 2b) Deploy Centre (public): which host a visitor picked. A client-reported UI action (the server cannot verify a person's intent), counted once per
     //     visitor, host and day, and it carries no session ID. Never used as proof of anything.
     if (req.method === 'POST' && p === '/api/deploy/choose') {
-      let b; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
-      if (typeof b.platform !== 'string' || !(deployData.byId[b.platform] || deployData.EXTRA_CHOICES.includes(b.platform))) return send(res, 400, { error: 'Not counted.' });
-      if (limited('choose', ip, 30, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' });
+      let b; try { b = await readJson(req); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
+      if (typeof b.platform !== 'string' || !(Object.prototype.hasOwnProperty.call(deployData.byId, b.platform) || deployData.EXTRA_CHOICES.includes(b.platform))) return send(res, 400, { error: 'Not counted.' });
+      if (await limited('choose', ip, 30, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' });
       const key = admin.idOf('client', ip) + ':' + b.platform + ':' + new Date().toISOString().slice(0, 10);
-      if (!picks.has(key)) { picks.set(key, Date.now()); events.record('deploy.platform', { client: admin.idOf('client', ip), ipm: admin.maskIp(ip), platform: b.platform }); }
+      if (!picks.has(key)) { picks.set(key, Date.now()); cap(picks, 20000); events.record('deploy.platform', { client: admin.idOf('client', ip), ipm: admin.maskIp(ip), platform: b.platform }); }
       return send(res, 200, { ok: true });
     }
     // 2c) Is this session ID still alive? Answers only { valid, secondsLeft }. It never uses the ID up, never logs or records it, and is rate limited.
     if (req.method === 'POST' && p === '/api/deploy/check') {
-      if (limited('idcheck', ip, 10, 60 * 1000) || limited('idcheck-h', ip, 60, 60 * 60 * 1000)) return send(res, 429, { error: 'Too many checks. Wait a minute.' });
-      let b; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
+      if (await limited('idcheck', ip, 10, 60 * 1000) || await limited('idcheck-h', ip, 60, 60 * 60 * 1000)) return send(res, 429, { error: 'Too many checks. Wait a minute.' });
+      let b; try { b = await readJson(req); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
       const r = typeof b.id === 'string' ? store.peek(b.id) : null;
       return send(res, 200, r ? { valid: true, secondsLeft: r.secondsLeft } : { valid: false, secondsLeft: 0 });
     }
@@ -483,8 +488,8 @@ const store = makeStore({
     // 2e) A bot that collected its login says it is online. Counted only with the one-time token from ITS collection AND the same WhatsApp number that was
     //     paired. It is the bot's own report (TurboFex cannot see WhatsApp), and it is labelled that way.
     if (req.method === 'POST' && p === '/api/bot/online') {
-      if (limited('online', ip, 30, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' });
-      let b; try { b = JSON.parse((await readBody(req)) || '{}'); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
+      if (await limited('online', ip, 30, 60 * 1000)) return send(res, 429, { error: 'Too many requests.' });
+      let b; try { b = await readJson(req); } catch (err) { return send(res, 400, { error: 'Bad request.' }); }
       const m = typeof b.jid === 'string' ? /^(\d{6,16})(?::\d+)?@s\.whatsapp\.net$/.exec(b.jid) : null;
       const t = typeof b.token === 'string' && /^[a-f0-9]{32}$/.test(b.token) ? tokens.get(crypto.createHash('sha256').update(b.token).digest('hex')) : null;
       if (!m || !t || !t.digits || m[1] !== t.digits) return send(res, 400, { ok: false });
@@ -499,7 +504,7 @@ const store = makeStore({
     // 3) the bot downloads its login with the session ID
     if (req.method === 'GET' && p.startsWith('/api/session/')) {
       const fwho = { client: admin.idOf('client', ip), ipm: admin.maskIp(ip) };
-      if (limited('fetch', ip, 20, 60 * 1000)) { events.record('session.fetch', { ...fwho, ok: false, detail: 'rate_limited' }); return send(res, 429, { error: 'Too many tries.' }); }
+      if (await limited('fetch', ip, 20, 60 * 1000)) { events.record('session.fetch', { ...fwho, ok: false, detail: 'rate_limited' }); return send(res, 429, { error: 'Too many tries.' }); }
       let id; try { id = decodeURIComponent(p.slice('/api/session/'.length)); } catch (err) { id = ''; }
       if (!normalizeId(id)) { events.record('session.fetch', { ...fwho, ok: false, detail: 'invalid_format' }); return send(res, 400, { error: 'That is not a session ID.' }); }
       const creds = store.take(id); // checks the expiry itself and marks the ID as used
@@ -511,6 +516,7 @@ const store = makeStore({
       let jobOfId = null;
       for (const j of jobs.values()) if (j.sessionId && normalizeId(j.sessionId) === canon) { j.usedAt = Date.now(); j.sessionId = null; jobOfId = j.id; }
       tokens.set(crypto.createHash('sha256').update(onlineToken).digest('hex'), { digits, jobId: jobOfId, at: Date.now(), reported: 0 });
+      cap(tokens, 20000);
       res.setHeader('X-TFX-Online-Token', onlineToken);   // the bot keeps it and uses it once, when WhatsApp really connects
       const botKey = digits ? dash.issue(digits) : null;   // the key that links this bot to the dashboard (null while the dashboard is closed)
       if (botKey) { res.setHeader('X-TFX-Bot-Key', botKey.header); if (jobOfId && jobs.get(jobOfId)) jobs.get(jobOfId).botId = botKey.id; }
@@ -526,7 +532,7 @@ const store = makeStore({
     if (p.startsWith('/api/fleet/') && await fleet.handle(req, res, p, { ip, send, readBody, limited })) return;   // stamps and bot check-ins
 
     // the user dashboard: bots report in here, owners sign in and manage their bots (see dash.js)
-    if ((p.startsWith('/api/dash/') || p === '/api/bot/heartbeat' || p === '/api/bot/poll' || p === '/api/bot/result' || p.startsWith('/api/bot/dash/')) && await dash.handle(req, res, p, { ip, send, readBody, limited, publicUrl: () => publicUrl(req), secure: /^https:/.test(publicUrl(req)), jobBot: (jid) => { const j = jobs.get(jid); return j && j.botId && j.online ? j.botId : null; } })) return;
+    if ((p.startsWith('/api/dash/') || p === '/api/bot/heartbeat' || p === '/api/bot/poll' || p === '/api/bot/result' || p.startsWith('/api/bot/dash/')) && await dash.handle(req, res, p, { ip, send, readBody, limited, publicUrl: () => publicUrl(req), secure: netsec.isHttps(req) || /^https:/.test(publicUrl(req)), jobBot: (jid) => { const j = jobs.get(jid); return j && j.botId && j.online ? j.botId : null; } })) return;
 
     if (nextUi.serve(req, res, p)) return;
 
@@ -578,7 +584,7 @@ const store = makeStore({
     for (const [k, r] of rids) if (now - r.at > JOB_TTL) rids.delete(k);
     for (const [k, t] of picks) if (now - t > 26 * 3600 * 1000) picks.delete(k);
     for (const [k, t] of tokens) if (now - t.at > 7 * 24 * 3600 * 1000) tokens.delete(k);
-    for (const [k, list] of hits) if (!list.some((t) => now - t < 15 * 60 * 1000)) hits.delete(k);
+    limiter.sweep();
     try {
       store.sweep();
     } catch (err) {
@@ -586,8 +592,11 @@ const store = makeStore({
     }
   }, 30 * 1000);
   sweeper.unref();
+  // a client that sends its request very slowly is cut off (the bot's long wait is on the answer side and is not affected)
+  server.headersTimeout = 20 * 1000;
+  server.requestTimeout = 60 * 1000;
 
-  return { server, store, jobs, events, admin, cloud, devcentre, dash, fleet, close: () => { clearInterval(sweeper); dash.close(); admin.close(); events.close(); cloud.close().catch(() => {}); for (const j of jobs.values()) { clearTimeout(j.timer); try { j.handle.cancel(); } catch (e) {} } server.close(); } };
+  return { server, store, jobs, events, admin, cloud, devcentre, dash, fleet, limiter, close: () => { clearInterval(sweeper); limiter.close(); dash.close(); admin.close(); events.close(); cloud.close().catch(() => {}); for (const j of jobs.values()) { clearTimeout(j.timer); try { j.handle.cancel(); } catch (e) {} } server.close(); } };
 }
 
 module.exports = { createApp, dmText, dmMessages, bold };
