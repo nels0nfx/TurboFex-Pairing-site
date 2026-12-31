@@ -19,6 +19,7 @@ const { createDash } = require('./dash');
 const { createNextUi } = require('./nextui');
 const { createNet, limitKey } = require('./netsec');
 const { createLimiter } = require('./ratelimit');
+const { createSecurity } = require('./security');
 
 const PUBLIC = path.join(__dirname, 'public');
 const VERSION = require('./package.json').version;
@@ -120,7 +121,9 @@ const store = makeStore({
   const events = createEvents({ dir: path.join(dataDir, 'admin'), onRecord: (e) => cloud.pushEvent(e), onDaily: (d) => cloud.pushDaily && cloud.pushDaily(d) });
   if (cloud.enabled && !env.SITE_SECRET) console.warn('WARNING: SITE_SECRET is not set. Visitor and number fingerprints (and therefore blocks) are made with it; a secret that changes at every restart makes saved blocks stop matching. Set SITE_SECRET on the host.');
   const devcentre = opts.devcentre || createDevCentre({ env, dataDir, secret, cloud, fetchImpl: opts.fetchImpl });   // developer sign-in, plugin submissions and the owner's review
+  const security = createSecurity({ env, dataDir, secret, cloud, netsec, limiter, fetchImpl: opts.securityFetch || globalThis.fetch, now: opts.securityNow || Date.now, ...(opts.securitySleep ? { sleep: opts.securitySleep } : {}) });   // blocking, detection, lockdown (see security.js)
   const admin = createAdmin({
+    security,
     env, dataDir: path.join(dataDir, 'admin'), secret, store, events, version: VERSION, cloud, devcentre,
     jobs: () => [...jobs.values()], stopJob: (j, m) => stopJob(j, m), fleet: () => fleet,
     defaults: { pair: pairLimit, number: Number(env.NUMBER_LIMIT) || 5, maxJobs }, netsec, limiter,
@@ -295,10 +298,12 @@ const store = makeStore({
   const readJson = async (req, max) => { const v = JSON.parse((await readBody(req, max)) || '{}'); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
 
   async function handle(req, res) {
-    const url = new URL(req.url, 'http://x');
-    const p = url.pathname;
     const ip = ipOf(req);
     if (netsec.isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+    // the security gate runs first, on the address line exactly as it was sent (before ".." is tidied away)
+    let p; try { p = new URL(req.url, 'http://x').pathname; } catch (err) { p = String(req.url).split('?')[0]; }
+    if (await security.gate(req, res, { ip, path: p, isAdmin: admin.knownAdmin })) return;
+    const url = new URL(req.url, 'http://x');
     // another website cannot make a visitor's browser start, cancel or report things here (bots and scripts send no Origin)
     if (req.method === 'POST' && (p === '/api/pair' || p.startsWith('/api/cancel/') || p === '/api/deploy/choose') && foreignOrigin(req)) return send(res, 403, { error: 'Blocked.' });
     if (await admin.handle(req, res, p, { ip, readBody })) return;   // the admin dashboard (answers 404 unless admin accounts are configured)
@@ -504,7 +509,7 @@ const store = makeStore({
     // 3) the bot downloads its login with the session ID
     if (req.method === 'GET' && p.startsWith('/api/session/')) {
       const fwho = { client: admin.idOf('client', ip), ipm: admin.maskIp(ip) };
-      if (await limited('fetch', ip, 20, 60 * 1000)) { events.record('session.fetch', { ...fwho, ok: false, detail: 'rate_limited' }); return send(res, 429, { error: 'Too many tries.' }); }
+      if (await limited('fetch', ip, security.config().sessionPerMin, 60 * 1000)) { events.record('session.fetch', { ...fwho, ok: false, detail: 'rate_limited' }); return send(res, 429, { error: 'Too many tries.' }); }
       let id; try { id = decodeURIComponent(p.slice('/api/session/'.length)); } catch (err) { id = ''; }
       if (!normalizeId(id)) { events.record('session.fetch', { ...fwho, ok: false, detail: 'invalid_format' }); return send(res, 400, { error: 'That is not a session ID.' }); }
       const creds = store.take(id); // checks the expiry itself and marks the ID as used
@@ -596,7 +601,7 @@ const store = makeStore({
   server.headersTimeout = 20 * 1000;
   server.requestTimeout = 60 * 1000;
 
-  return { server, store, jobs, events, admin, cloud, devcentre, dash, fleet, limiter, close: () => { clearInterval(sweeper); limiter.close(); dash.close(); admin.close(); events.close(); cloud.close().catch(() => {}); for (const j of jobs.values()) { clearTimeout(j.timer); try { j.handle.cancel(); } catch (e) {} } server.close(); } };
+  return { server, security, store, jobs, events, admin, cloud, devcentre, dash, fleet, limiter, close: () => { clearInterval(sweeper); security.close(); limiter.close(); dash.close(); admin.close(); events.close(); cloud.close().catch(() => {}); for (const j of jobs.values()) { clearTimeout(j.timer); try { j.handle.cancel(); } catch (e) {} } server.close(); } };
 }
 
 module.exports = { createApp, dmText, dmMessages, bold };
@@ -614,6 +619,7 @@ if (require.main === module) {
         const a = await cloud.restore(path.join(dataDir, 'admin'));
         const b = await cloud.restoreKv('dc:', path.join(dataDir, 'devcentre'));
         await cloud.restoreKv('fl:', path.join(dataDir, 'fleet'));   // bot control: bans, pauses and history
+        await cloud.restoreKv('sc:', path.join(dataDir, 'security'));   // blocks, lockdown, settings and incidents
         await cloud.restoreKv('da:', path.join(dataDir, 'dash'));   // accounts, bot records and browser sessions of the dashboard
         if (a && !cloud.status().held) break;
       }
@@ -624,7 +630,7 @@ if (require.main === module) {
     app.server.listen(port, () => console.log(`TurboFex pairing site running on port ${port}` + (cloud.enabled ? ' (Supabase storage on)' : '')));
     // the host stops the site with SIGTERM on every restart or deploy: send the last changes to Supabase first, so nothing saved in the last seconds is lost
     let bye = false;
-    const stop = (sig) => { if (bye) return; bye = true; console.log(sig + ': saving the last changes before stopping'); Promise.race([cloud.close(), new Promise((r) => setTimeout(r, 6000))]).then(() => process.exit(0), () => process.exit(0)); };
+    const stop = (sig) => { if (bye) return; bye = true; console.log(sig + ': saving the last changes before stopping'); app.security.flush(true); Promise.race([cloud.close(), new Promise((r) => setTimeout(r, 6000))]).then(() => process.exit(0), () => process.exit(0)); };
     process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
   })();
 }

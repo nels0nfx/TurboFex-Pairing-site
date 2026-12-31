@@ -100,8 +100,8 @@ function createLimiter({ env = {}, now = Date.now, log = (m) => console.warn(m),
   if (!redis && env.REDIS_URL) {
     try { redis = redisClient(String(env.REDIS_URL).trim()); } catch (e) { log('REDIS_URL is not valid: rate limits are counted in this process only.'); }
   }
-  let warnedAt = 0;
-  const down = (e) => { if (now() - warnedAt > 60000) { warnedAt = now(); log('Shared rate limits are unavailable (' + String(e && e.message).slice(0, 80) + '). Counting in this process with stricter limits.'); } };
+  let warnedAt = 0, failedAt = 0;
+  const down = (e) => { failedAt = now(); if (now() - warnedAt > 60000) { warnedAt = now(); log('Shared rate limits are unavailable (' + String(e && e.message).slice(0, 80) + '). Counting in this process with stricter limits.'); } };
   const name = (kind, key) => 'tfx:rl:' + kind + ':' + crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 32);
   const member = () => now() + '-' + crypto.randomBytes(6).toString('hex');
 
@@ -122,7 +122,7 @@ function createLimiter({ env = {}, now = Date.now, log = (m) => console.warn(m),
     if (!redis) return memory.count(k, window);
     return redis.call(['ZCOUNT', k, '(' + (now() - window), '+inf']).then((n) => Math.max(Number(n) || 0, 0), (e) => { down(e); return memory.count(k, window) * 2; });
   }
-  return { hit, add, count, shared: !!redis, sweep: memory.sweep, size: memory.size, close() { if (redis && redis.close) redis.close(); } };
+  return { hit, add, count, degraded: () => !!redis && failedAt > 0 && now() - failedAt < 60000, shared: !!redis, sweep: memory.sweep, size: memory.size, close() { if (redis && redis.close) redis.close(); } };
 }
 
 module.exports = { createLimiter, redisClient };

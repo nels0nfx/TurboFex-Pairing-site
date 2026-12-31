@@ -1,0 +1,26 @@
+/* Security Centre. Own prefix: sx- */
+.adm .sx .fld { margin: 0 0 12px; min-width: 0; }
+.adm .sx-h { margin: 0 0 12px; }
+.adm .sx-row { display: grid; gap: 10px; margin-bottom: 12px; }
+.adm .sx-item { padding: 12px 0; border-bottom: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+.adm .sx-item:last-child { border-bottom: 0; }
+.adm .sx-item p { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
+.adm .sx-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12.5px; color: var(--muted); }
+.adm .sx-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.adm .sx-sev { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); font-size: 11.5px; font-weight: 800; text-transform: uppercase; color: var(--muted); }
+.adm .sx-sev.critical { color: #fff; background: var(--bad); border-color: var(--bad); }
+.adm .sx-sev.high { color: #f97316; border-color: #f97316; }
+.adm .sx-sev.medium { color: var(--warn); border-color: var(--warn); }
+.adm .sx-line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.adm .sx-line small { color: var(--muted); text-align: right; max-width: 55%; }
+.adm .sx-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--warn); }
+.adm .sx-dot.ok { background: var(--ok); }
+.adm .sx-lock { margin-bottom: 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--bad); color: var(--bad); font-weight: 700; }
+.adm .sx-chart { display: block; width: 100%; height: auto; fill: var(--gold); }
+.adm .sx-filters { margin-bottom: 12px; }
+.adm .sx-filters summary { min-height: 40px; cursor: pointer; font-weight: 700; }
+.adm .sx-state { font-size: 13px; color: var(--muted); }
+.adm .sx-state.off { color: var(--bad); }
+.adm .sx-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 13px; }
+@media (min-width: 700px) { .adm .sx-row { grid-template-columns: 1fr 1fr auto; align-items: end; } }
+.adm .sx .sx-tabs .stab { flex: 1 1 0; min-width: 0; padding-left: 2px; padding-right: 2px; justify-content: center; font-size: 13.5px; }

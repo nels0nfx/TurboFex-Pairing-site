@@ -16,9 +16,9 @@ const A = require('./analytics');
 const { createNet } = require('./netsec');
 
 const PERMS = {
-  viewer: ['view'],
-  moderator: ['view', 'sessions.revoke', 'blocks.manage', 'announce.manage'],
-  owner: ['view', 'sessions.revoke', 'blocks.manage', 'announce.manage', 'settings.manage', 'audit.view', 'plugins.review', 'bots.manage'],
+  viewer: ['view', 'security.view'],
+  moderator: ['view', 'sessions.revoke', 'blocks.manage', 'announce.manage', 'security.view', 'security.investigate', 'security.block'],
+  owner: ['view', 'sessions.revoke', 'blocks.manage', 'announce.manage', 'settings.manage', 'audit.view', 'plugins.review', 'bots.manage', 'security.view', 'security.investigate', 'security.block', 'security.settings', 'security.trusted', 'security.lockdown'],
 };
 const SESSION_IDLE_MS = 20 * 60 * 1000;
 const SESSION_MAX_MS = 8 * 3600 * 1000;
@@ -87,7 +87,7 @@ function parseAccounts(raw) {
 }
 
 // ---------- the dashboard ----------
-function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, stopJob, version, defaults, cloud = null, devcentre = null, now = () => Date.now(), fleet, netsec = createNet(env), limiter = null }) {
+function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, stopJob, version, defaults, cloud = null, devcentre = null, now = () => Date.now(), fleet, netsec = createNet(env), limiter = null, security = null }) {
   const accounts = parseAccounts(env.ADMIN_ACCOUNTS);
   const enabled = accounts.length > 0;
   const PUBLIC = path.join(__dirname, 'public');
@@ -132,6 +132,7 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
   const liveBlock = (b) => !b.until || b.until > now();
   const blocked = ({ client, num }) => state.blocks.find((b) => liveBlock(b) && ((b.kind === 'client' && b.id === client) || (b.kind === 'number' && b.id === num))) || null;
   const publicStatus = () => {
+    if (security && security.lockdown()) return { maintenance: { on: true, message: 'TurboFex is temporarily restricted for safety. Please try again later.' }, announcement: null };
     const a = state.announcements.filter((x) => x.active && (!x.endsAt || x.endsAt > now())).sort((p, q) => q.createdAt - p.createdAt)[0];
     return { maintenance: maintenance(), announcement: a ? { id: a.id, level: a.level, text: a.text } : null };
   };
@@ -164,10 +165,12 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
   const tickets = new Map();  // ticket -> {user, exp, tries, client}
   const fails = new Map();    // "ip:x" / "user:y" -> [timestamps]
   const failList = (k) => { const l = (fails.get(k) || []).filter((t) => now() - t < WINDOW); fails.set(k, l); return l; };
-  const noteFail = (ipId, user) => { failList('ip:' + ipId).push(now()); if (user) failList('user:' + user).push(now()); };
-  const locked = (ipId, user) => failList('ip:' + ipId).length >= 8 || (user && failList('user:' + user).length >= 5);
+  const noteFail = (ipId, user, trusted) => { failList('ip:' + ipId).push(now()); if (user) failList((trusted ? 'trusted:' : 'user:') + user).push(now()); };
+  const lockAt = () => (security ? security.config() : { loginLockPerAddress: 8, loginLockPerUser: 5, adminPostPerMin: 120 });
+  // trusted = this request carries the account's signed "trusted device" cookie: strangers guessing the password cannot lock the real owner out of that phone
+  const locked = (ipId, user, trusted) => failList('ip:' + ipId).length >= lockAt().loginLockPerAddress || (!!user && failList((trusted ? 'trusted:' : 'user:') + user).length >= lockAt().loginLockPerUser);
   // with shared rate limits (REDIS_URL) the failed tries of every copy of the site count together
-  const lockedShared = async (ipId, user) => !!(limiter && limiter.shared) && ((await limiter.count('admin-fail-ip', ipId, WINDOW)) >= 8 || (!!user && (await limiter.count('admin-fail-user', user, WINDOW)) >= 5));
+  const lockedShared = async (ipId, user, trusted) => !!(limiter && limiter.shared) && ((await limiter.count('admin-fail-ip', ipId, WINDOW)) >= lockAt().loginLockPerAddress || (!!user && !trusted && (await limiter.count('admin-fail-user', user, WINDOW)) >= lockAt().loginLockPerUser));
   const noteShared = (ipId, user) => { if (limiter && limiter.shared) { limiter.add('admin-fail-ip', ipId, WINDOW); if (user) limiter.add('admin-fail-user', user, WINDOW); } };
   // a 6-digit code works once, also after a restart or on another copy of the site: the first to create this file owns the code
   const usedDir = path.join(dataDir, 'totp-used');
@@ -290,6 +293,7 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
     const lf = ev.filter((e) => e.type === 'admin.login_failed' && inWin(e, HOUR)); if (lf.length >= 3) add('admin-login', 'high', 'Failed admin sign-ins', `${lf.length} failed admin sign-in attempts in the last hour.`, null, lf);
     const lk = ev.filter((e) => e.type === 'admin.locked' && inWin(e, HOUR)); if (lk.length) add('admin-locked', 'high', 'Admin sign-in was locked', 'Too many wrong attempts locked admin sign-in for a visitor or an account.', null, lk);
     const fl = recent.filter((e) => e.type === 'pair.failed'); if (fl.length >= 10 && fl.length > recent.filter((e) => e.type === 'pair.linked').length * 3) add('fail-spike', 'medium', 'Pairing failures are high', `${fl.length} pairing attempts failed in the last hour. WhatsApp may be refusing or the version is stale.`, null, fl);
+    if (security) for (const i of security.openSerious()) out.push({ id: i.id, rule: 'security-centre', severity: 'high', title: 'Security Centre: ' + i.category.replace(/[._]/g, ' '), detail: 'Open Security Centre, then Incidents, to investigate.', subject: null, count: i.count, firstSeen: i.first, lastSeen: i.last });
     const rank = { high: 0, medium: 1, info: 2 };
     return out.sort((a, b) => rank[a.severity] - rank[b.severity] || b.lastSeen - a.lastSeen);
   }
@@ -354,17 +358,18 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
     // it only lets the phone's browser see a real form submission, which is what makes it offer to save the password.
     if (post && route === 'noop') { req.resume(); res.writeHead(200, { ...HEAD, 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': HEAD['Content-Security-Policy'].replace("frame-ancestors 'none'", "frame-ancestors 'self'") }); res.end('<!doctype html><meta charset="utf-8"><title>ok</title>'); return true; }
     if (post && !sameOrigin(req)) { json(res, 403, { error: 'Blocked.' }); return true; }
-    if (post && limiter && (await limiter.hit('admin-post', ipId, 120, 60 * 1000))) { json(res, 429, { error: 'Too many requests. Wait a minute.' }); return true; }
+    if (post && limiter && (await limiter.hit('admin-post', ipId, lockAt().adminPostPerMin, 60 * 1000))) { json(res, 429, { error: 'Too many requests. Wait a minute.' }); return true; }
     const body = async () => { try { return JSON.parse((await ctx.readBody(req)) || '{}') || {}; } catch (err) { return null; } };
 
     // --- sign-in (no session needed) ---
     if (post && route === 'login') {
       const b = await body(); if (!b) return json(res, 400, { error: 'Bad request.' }), true;
       const user = String(b.user || '').toLowerCase().slice(0, 40);
-      if ((await lockedShared(ipId, user)) || locked(ipId, user)) { events.record('admin.locked', { client: ipId, ipm: maskIp(ip) }); json(res, 429, { error: 'Too many attempts. Try again later.' }); return true; }
+      const known = accounts.find((a) => a.user === user), trusted = !!known && isTrusted(req, known);
+      if ((await lockedShared(ipId, user, trusted)) || locked(ipId, user, trusted)) { events.record('admin.locked', { client: ipId, ipm: maskIp(ip) }); json(res, 429, { error: 'Too many attempts. Try again later.' }); return true; }
       const acct = accounts.find((a) => a.user === user);
       const ok = checkPassword(String(b.password || '').slice(0, 200), acct ? acct.hash : DUMMY_HASH) && !!acct;
-      if (!ok) { noteFail(ipId, user); noteShared(ipId, user); events.record('admin.login_failed', { client: ipId, ipm: maskIp(ip), stage: 'password' }); audit(user || '?', '', 'login.failed', 'password', '', ipId); json(res, 401, { error: 'Wrong username or password.' }); return true; }
+      if (!ok) { noteFail(ipId, user, trusted); noteShared(ipId, user); if (security) security.adminFailed(ip, req, user); events.record('admin.login_failed', { client: ipId, ipm: maskIp(ip), stage: 'password' }); audit(user || '?', '', 'login.failed', 'password', '', ipId); json(res, 401, { error: 'Wrong username or password.' }); return true; }
       if (isTrusted(req, acct)) {   // known device: password was enough
         endOldSession(req);
         const sid = crypto.randomBytes(32).toString('hex'), csrf = crypto.randomBytes(24).toString('hex');
@@ -385,7 +390,7 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
       const step = acct ? totpVerify(acct.totp, String(b.code || '').replace(/\s/g, '')) : -1;
       if (tickets.get(String(b.ticket)) !== t) { json(res, 401, { error: 'Sign in again.' }); return true; }   // used while this request waited
       if (step < 0 || step <= acct.lastStep || !claimCode(acct.user, acct.totp, step)) {   // wrong code, or this very code was already used (no replay)
-        t.tries++; noteFail(ipId, t.user); noteShared(ipId, t.user); if (t.tries >= 5) tickets.delete(String(b.ticket));
+        t.tries++; noteFail(ipId, t.user); noteShared(ipId, t.user); if (security) security.adminFailed(ip, req, t.user); if (t.tries >= 5) tickets.delete(String(b.ticket));
         events.record('admin.login_failed', { client: ipId, ipm: maskIp(ip), stage: '2fa' }); audit(t.user, acct ? acct.role : '', 'login.failed', '2fa', '', ipId);
         json(res, 401, { error: 'That code is not right.' }); return true;
       }
@@ -519,6 +524,27 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
       const r = await commit(res, json, snap); if (!r) return true;
       act(route.endsWith('delete') ? 'announcement.delete' : (a.active ? 'announcement.show' : 'announcement.hide'), a.id, ''); json(res, 200, { ok: true, durable: r.durable, warning: r.warning }); return true;
     }
+    // --- the Security Centre (security.js checks each permission itself) ---
+    if (route.startsWith('soc/') && security) {
+      const reqId = crypto.randomBytes(6).toString('hex');
+      let b = {}; if (post) { b = await body(); if (!b || typeof b !== 'object') { json(res, 400, { error: 'Bad request.' }); return true; } }
+      const r = await security.api({
+        route: route.slice(4), post, body: b, query: new URL(req.url, 'http://x').searchParams, can, user: sess.user, ip,
+        audit: (action, target, detail) => act(action, String(target).slice(0, 80), (String(detail || '').slice(0, 400) + ' req=' + reqId).trim()),
+        sessions: {
+          list: () => [...sessions.entries()].map(([id, x]) => ({ user: x.user, role: x.role, created: x.created, last: x.last, current: id === sid })),
+          revokeOthers: async () => {
+            const snap = snapshot(); state.trust = state.trust || {};
+            for (const a of accounts) state.trust[a.user] = trustEpoch(a.user) + 1;
+            if (!(await save()).ok) { rollback(snap); return { ok: false, error: 'The change could not be saved.' }; }
+            let count = 0; for (const id of [...sessions.keys()]) if (id !== sid) { sessions.delete(id); count++; }
+            tickets.clear();
+            return { ok: true, count };
+          },
+        },
+      });
+      json(res, r.status, r.json, { 'X-Request-ID': reqId }); return true;
+    }
     // --- the owner's bot control (botadmin.js) ---
     if (route === 'fleet' || route.startsWith('fleet/')) {
       const f = fleet && fleet();
@@ -619,8 +645,16 @@ function createAdmin({ env = process.env, dataDir, secret, store, events, jobs, 
     json(res, 404, { error: 'Not found.' }); return true;
   }
 
+  // is this request from a signed-in admin or one of their trusted devices? (the security gate never shuts these out of the admin)
+  const knownAdmin = (req) => {
+    if (!enabled) return false;
+    const s = sessions.get(cookieOf(req) || '');
+    if (s && now() - s.last <= SESSION_IDLE_MS && now() - s.created <= SESSION_MAX_MS) return true;
+    return accounts.some((a) => isTrusted(req, a));
+  };
+
   return {
-    enabled, handle, idOf, maskIp, maskNum, blocked, limits, maintenance, publicStatus,
+    knownAdmin, enabled, handle, idOf, maskIp, maskNum, blocked, limits, maintenance, publicStatus,
     close() { clearInterval(sweeper); clearInterval(sampler); loop.disable(); },
     _sessions: sessions,
   };

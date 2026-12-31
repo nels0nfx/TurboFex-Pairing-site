@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-28 (pair site v4.12.0)
+Last updated: 2026-12-31 (pair site v4.13.0)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -94,6 +94,13 @@ cd ~/TurboFex-Pairing-site && rm -rf ~/tfx-tmp && mkdir ~/tfx-tmp && unzip -o ~/
 
 ## Push block warning (2026-12-09)
 - ALWAYS use the temp-folder template (cp -r ~/tfx-tmp/pairsite/. .). Plain `unzip` in the repo makes a nested pairsite/ folder; the VPS runs the TOP LEVEL, so the site silently stays on the old version. Check with `curl -s https://turbofex.duckdns.org/health` after a push. The VPS auto-deploys with turbofex-deploy.timer (every 20 s, /usr/local/bin/turbofex-deploy.sh, repo at /home/ubuntu/pairsite).
+
+## v4.13.0 - Security Centre
+- Owner asked (2026-12-31) for REAL server-side protection, not a dashboard with made-up counts. Never show fake security numbers.
+- `security.js` = gate (runs before every route), detection from route answers, incidents, blocks, lockdown, settings. `public/admin-security.js/.css` = screens (prefix `sx-`). Data in `data/security/` (+ Supabase `tfx_kv` keys `sc:`; no new tables). Tests: `test/soc.test.js`.
+- A new public write route must be checked against `allowedInLockdown()`; a new sign-in or secret route should get a line in `classify()`.
+- The block list is per server. Break-glass: `SECURITY_ENFORCE=off`. Details: `SECURITY_CENTRE.md`.
+- Open: the privacy page says addresses are not written to a permanent record; flagged requests now keep the full address for 14 days. Wording needs the owner's OK.
 
 ## v4.2.5 - Dashboard tab speed
 - Owner said the slowness is going from tab to tab (NOT the 3D picture). He ordered the v4.2.4 3D changes reverted (sharp, 30 fps, keeps moving while scrolling): do not lower the 3D quality or add scroll pausing again. `goSec` now draws from the data already in memory and refreshes `/api/dash/me` behind it (`enter(sec)`), and Home renders at once before `load()`.

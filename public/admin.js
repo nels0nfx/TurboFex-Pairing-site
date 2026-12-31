@@ -79,6 +79,7 @@
 
   // ---------- navigation ----------
   var ICON = {
+    soc: 'M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6zM12 9v4M12 16h.01',
     bots: 'M7 8h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM12 4v4M9 13h.01M15 13h.01',
     overview: 'M4 13h6V4H4zM14 20h6V4h-6zM4 20h6v-3H4z', pairing: 'M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1',
     visitors: 'M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 20c1-4 4-5 8-5s7 1 8 5', security: 'M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z', server: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
@@ -87,13 +88,14 @@
     ['overview', 'Dashboard', null, 'Main'], ['bots', 'Bots', 'bots.manage'], ['pairing', 'Pairing', null], ['visitors', 'Visitors', null],
     ['plugins', 'Plugins and reviews', 'plugins.review', 'Marketplace'],
     ['security', 'Security', null, 'Safety'], ['activity', 'Activity', null], ['audit', 'Audit log', 'audit.view'],
+    ['soc', 'Security Centre', 'security.view'],
     ['server', 'Server', null, 'System'], ['announce', 'Announcements', null], ['settings', 'Settings', null],
   ];
   var alertCount = 0;
   // the sections people see: the Safety item holds Alerts, Activity and Audit log as small tabs (each is still its own page below)
   var NAVS = [
     ['overview', 'Home', 'Overview', null, ['overview']], ['bots', 'Bots', 'Operate', 'bots.manage', ['bots']], ['pairing', 'Pairing', 'Operate', null, ['pairing']], ['visitors', 'People', 'Operate', null, ['visitors']], ['announce', 'Announcements', 'Operate', null, ['announce']],
-    ['plugins', 'Plugins', 'Marketplace', 'plugins.review', ['plugins']], ['security', 'Safety', 'Protect', null, ['security', 'activity', 'audit']],
+    ['plugins', 'Plugins', 'Marketplace', 'plugins.review', ['plugins']], ['soc', 'Security Centre', 'Protect', 'security.view', ['soc']], ['security', 'Safety', 'Protect', null, ['security', 'activity', 'audit']],
     ['server', 'Server', 'System', null, ['server']], ['settings', 'Settings', 'System', null, ['settings']],
   ];
   var SAFETY = ['security', 'activity', 'audit'];
@@ -112,7 +114,7 @@
   }
   // phones: bottom bar (Home, Plugins, quick actions, Safety, More). Without the plugin permission, Pairing takes the Plugins place.
   function drawTabbar() {
-    var bar = clear($('tabbar')), seeP = can('plugins.review'), more = ['bots', 'visitors', 'announce', 'server', 'settings'].concat(seeP ? ['pairing'] : []);
+    var bar = clear($('tabbar')), seeP = can('plugins.review'), more = ['soc', 'bots', 'visitors', 'announce', 'server', 'settings'].concat(seeP ? ['pairing'] : []);
     function tb(target, label, on, badge) { return h('button', { type: 'button', class: 'tb' + (on ? ' on' : ''), 'aria-current': on ? 'page' : 'false', onclick: function () { go(target); } }, icon(target, 24), h('span', { text: label }), badge ? h('i', { class: 'n', text: badge }) : null); }
     bar.appendChild(tb('overview', 'Home', tab === 'overview'));
     bar.appendChild(seeP ? tb('plugins', 'Plugins', tab === 'plugins') : tb('pairing', 'Pairing', tab === 'pairing'));
@@ -161,6 +163,7 @@
     var list = h('div', { class: 'slist' }), close, seeP = can('plugins.review');
     function item(target, label, sub) { var r = srow('m-' + target, icon(target, 20), label, sub, function () { close(); go(target); }); if (target === tab) r.setAttribute('aria-current', 'page'); list.appendChild(r); }
     list.appendChild(h('span', { class: 'amenu-h', text: 'Manage' }));
+    if (can('security.view')) item('soc', 'Security Centre', 'Attacks, blocked addresses, lockdown');
     if (can('bots.manage')) item('bots', 'Bots', 'Deployed bots: pause, ban, message');
     if (seeP) item('pairing', 'Pairing', 'Live IDs and running attempts');
     item('visitors', 'People', 'Visitors, numbers and blocks'); item('announce', 'Announcements', 'A banner on the site');
@@ -179,8 +182,9 @@
     var sel = $('tab-' + t); if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
   window.addEventListener('hashchange', function () { var t = location.hash.slice(1); if (me && t !== tab && VIEWS[t]) go(t); });
-  var VIEWS = { bots: vBots, overview: vOverview, pairing: vPairing, visitors: vVisitors, security: vSecurity, server: vServer, activity: vActivity, audit: vAudit, announce: vAnnounce, plugins: vPlugins, settings: vSettings };
-  var REFRESH = { bots: 15000, overview: 15000, pairing: 5000, visitors: 20000, security: 15000, server: 5000, activity: 8000, audit: 0, announce: 0, plugins: 0, settings: 0 };
+  function vSoc() { return window.TFSecurity({ h: h, svg: svg, clear: clear, api: api, act: act, can: can, head: head, stat: stat, panel: panel, tabs: tabs, dlg: dlg, confirm: confirmThen, go: go, reload: function (first) { load(!!first); }, when: when, ago: ago }); }
+  var VIEWS = { soc: vSoc, bots: vBots, overview: vOverview, pairing: vPairing, visitors: vVisitors, security: vSecurity, server: vServer, activity: vActivity, audit: vAudit, announce: vAnnounce, plugins: vPlugins, settings: vSettings };
+  var REFRESH = { soc: 0, bots: 15000, overview: 15000, pairing: 5000, visitors: 20000, security: 15000, server: 5000, activity: 8000, audit: 0, announce: 0, plugins: 0, settings: 0 };
   var state = { bots: { q: '', f: 'all', open: '' }, visitors: { days: 1, kind: 'clients' }, activity: { type: '' }, plug: { open: '', tab: 'queue', q: '', f: 'all' }, set: { tab: 'site' } };
 
   var lastLoad = 0;
