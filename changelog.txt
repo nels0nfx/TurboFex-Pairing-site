@@ -1,4 +1,8 @@
 CHANGED IN THE NEXT VERSION
+- FIXED (v4.13.1): bots no longer get "too many requests" after their WhatsApp connection drops and comes back, and a real bot is never blocked for asking too often.
+- NEW (v4.13.0): Security Centre in the admin: overview, live events, cases with investigation, IP blocking and trusted list, defence settings, emergency lockdown.
+- NEW (v4.13.0): the server itself now refuses attack requests, floods and blocked addresses, slows password guessing and blocks repeat attackers for a short time.
+- CHANGED (v4.13.0): a stranger guessing your admin password can no longer lock you out of your trusted phone.
 - NEW (v4.13.0): Security Centre in the admin: overview, live events, cases with investigation, IP blocking and trusted list, defence settings, emergency lockdown.
 - NEW (v4.13.0): the server itself now refuses attack requests, floods and blocked addresses, slows password guessing and blocks repeat attackers for a short time.
 - CHANGED (v4.13.0): a stranger guessing your admin password can no longer lock you out of your trusted phone.

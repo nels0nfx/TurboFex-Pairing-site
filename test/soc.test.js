@@ -281,3 +281,16 @@ test('a damaged security file is kept aside and reported', () => {
   assert.ok(fs.readdirSync(path.join(d, 'security')).some((f) => f.includes('.damaged-')));
   sec.close();
 });
+
+test('a real bot that asks too often is recorded but never blocked', async () => {
+  const t = await boot({ env: { DASHBOARD: 'on', DASH_HOLD_MS: '1' } });
+  try {
+    const ip = '198.51.100.77', id = t.app.store.put({ me: { id: '2348012345678@s.whatsapp.net' } });
+    const key = (await t.req('GET', '/api/session/' + id, { ip })).headers['x-tfx-bot-key'];
+    const statuses = [];
+    for (let i = 0; i < 260; i++) statuses.push((await t.req('POST', '/api/bot/poll', { ip, body: { v: '3.9.3' }, headers: { authorization: 'Bearer ' + key } })).status);
+    assert.ok(statuses.filter((x) => x === 429).length > 200);
+    assert.strictEqual((await t.req('GET', '/', { ip })).status, 200);
+    assert.strictEqual(t.app.security.overview(Date.now() - 3600000, Date.now() + 1000).now.blocked, 0);
+  } finally { t.close(); }
+});

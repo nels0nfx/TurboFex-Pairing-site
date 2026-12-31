@@ -207,6 +207,7 @@ function createDash({ env = {}, dataDir, secret, cloud, events, maskNum, now = D
       if (p === '/api/bot/poll' || p === '/api/bot/result') {
         const b = await json(p === '/api/bot/result' ? 262144 : 8192); if (b === null) return send(res, 400, { error: 'Bad request.' }), true;
         const r = p === '/api/bot/poll' ? await ctl.poll(auth, b, { onClose: (fn) => req.on('close', fn) }) : ctl.result(auth, b);
+        if (p === '/api/bot/poll' && r.status === 429) res.tfxKnownBot = true;   // a real bot (its key was checked) asking too often: recorded, never blocked
         return send(res, r.status, r.json || { error: r.error, ...(r.retry ? { retry: r.retry } : {}) }), true;
       }
       if (p === '/api/bot/heartbeat') {

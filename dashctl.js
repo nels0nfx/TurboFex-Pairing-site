@@ -18,7 +18,7 @@ const ADMIN_CMDS = ['admins.add', 'admins.remove'];
 const MAX_ADMINS = 10;
 const WIPE = [...SECRET_CMDS, 'signin.code', 'admins.add'];   // what is in these (keys, a sign-in code, a phone number) is dropped as soon as the bot has it
 
-const CMD_TTL = 2 * 60 * 1000, HOLD_MS = 25 * 1000, IDLE_GAP = 1, MAX_PER_POLL = 5, AUDIT_KEEP = 100;
+const CMD_TTL = 2 * 60 * 1000, HOLD_MS = 25 * 1000, IDLE_GAP = 1, REPLACED_GAP = 120, MAX_PER_POLL = 5, AUDIT_KEEP = 100;
 const CODE_TTL = 10 * 60 * 1000, CODE_TRIES = 5, CODES_PER_HOUR = 3;
 const TYPES = ['status', 'restart', 'update', 'settings', 'db.save'];
 const DB_KINDS = ['PostgreSQL', 'MySQL', 'MongoDB'], MIN_DB = 3000000;
@@ -166,14 +166,19 @@ function createCtl(h) {
     const reply = (list) => ({ status: 200, json: { ok: true, cmds: list, next: watching || list.length ? 0 : IDLE_GAP, t: now(), pub } });
     let list = take(rec);
     if (list.length) return reply(list);
+    let replaced = false;
     list = await new Promise((resolve) => {
-      const old = waiters.get(rec.id); if (old) old.finish([]);
-      const w = { finish: (l) => { clearTimeout(timer); if (waiters.get(rec.id) === w) waiters.delete(rec.id); resolve(l); } };
+      // One bot can end up asking twice at once (bots up to at least 3.9.3 start a second asking loop after a WhatsApp reconnect). The older request
+      // is told to stay quiet for two minutes, otherwise the two keep cutting each other off and ask about once a second.
+      const old = waiters.get(rec.id); if (old) old.finish([], true);
+      const w = { finish: (l, newer) => { replaced = !!newer; clearTimeout(timer); if (waiters.get(rec.id) === w) waiters.delete(rec.id); resolve(l); } };
       const timer = setTimeout(() => w.finish([]), holdMs);
       waiters.set(rec.id, w);
       if (conn && conn.onClose) conn.onClose(() => { clearTimeout(timer); if (waiters.get(rec.id) === w) waiters.delete(rec.id); resolve([]); });
     });
-    return reply(list);
+    const out = reply(list);
+    if (replaced) out.json.next = REPLACED_GAP;
+    return out;
   }
   // POST /api/bot/result
   function result(header, b) {

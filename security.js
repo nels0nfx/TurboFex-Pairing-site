@@ -245,7 +245,7 @@ function createSecurity({ env = {}, dataDir, secret = '', cloud = null, netsec, 
     return l.length;
   }
 
-  function record(category, { ip = '', req = null, path: p = '', response = 'logged', rules = null, detail = '', sev = null } = {}) {
+  function record(category, { ip = '', req = null, path: p = '', response = 'logged', rules = null, detail = '', sev = null, noBlock = false } = {}) {
     const rule = RULES[category]; if (!rule) return null;
     ip = normIp(ip);
     const key = ip ? limitKey(ip) : 'all';
@@ -295,7 +295,7 @@ function createSecurity({ env = {}, dataDir, secret = '', cloud = null, netsec, 
 
     // ---- automatic temporary block (never permanent, never a trusted, private or admin address)
     const c = cfg();
-    if (enforcing && c.autoBlock && rule.auto && ip && n >= threshold(rule.auto) && (!i || i.status !== 'false_positive') && !health.proxyHidden && !isInternal(ip) && !allowedIp(ip) && !st.adminIps[ip] && !blockFor(ip)
+    if (!noBlock && enforcing && c.autoBlock && rule.auto && ip && n >= threshold(rule.auto) && (!i || i.status !== 'false_positive') && !health.proxyHidden && !isInternal(ip) && !allowedIp(ip) && !st.adminIps[ip] && !blockFor(ip)
       && !inc.list.some((x) => x.key === key && x.category === category && x.status === 'false_positive' && now() - x.last < DAY)) {
       const cidr = net.isIP(ip) === 6 ? parseCidr(limitKey(ip)).cidr : ip;
       const r = parseCidr(cidr);
@@ -344,7 +344,7 @@ function createSecurity({ env = {}, dataDir, secret = '', cloud = null, netsec, 
       if (admin && ip && !isInternal(ip) && now() - (st.adminIps[ip] || 0) > HOUR) { st.adminIps[ip] = now(); saveState(); }
       res.once('finish', () => {
         if (res._tfxSecurity) return;
-        try { const c = classify(req.method, p, res.statusCode); if (c) record(c, { ip, req, path: p, response: res.statusCode === 429 ? 'rate limited' : 'refused' }); } catch (e) { health.gateError = 'A security check failed: ' + e.message.slice(0, 80); }
+        try { const c = classify(req.method, p, res.statusCode); if (c) record(c, { ip, req, path: p, response: res.statusCode === 429 ? 'rate limited' : 'refused', noBlock: !!res.tfxKnownBot }); } catch (e) { health.gateError = 'A security check failed: ' + e.message.slice(0, 80); }
       });
       if (!enforcing) return false;
       // a signed-in (or trusted-device) admin is never shut out of the admin by a block or a flood

@@ -313,3 +313,15 @@ test('v4.7.0: the database report is kept (without anything secret) and "db.save
     const j = await poll(s, key, { ...STATUS, v: '3.0.0', db }); assert.strictEqual(JSON.parse(j.cmds[0].p).t, 'db.save');
   } finally { s.close(); }
 });
+
+test('two requests at once from one bot: the older one is told to stay quiet, the newer one carries on', async () => {
+  const s = await boot({ DASH_HOLD_MS: '400' });
+  try {
+    const key = await newBot(s);
+    const older = poll(s, key);
+    await new Promise((r) => setTimeout(r, 100));
+    const newer = poll(s, key);
+    assert.strictEqual((await older).next, 120);
+    assert.strictEqual((await newer).next, 1);
+  } finally { s.close(); }
+});

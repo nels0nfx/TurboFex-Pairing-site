@@ -3,7 +3,7 @@
 **Read this whole file first.** The owner sends it to every new AI so nobody has to ask the same questions again.
 **Your duty:** when the owner states a NEW preference, command or fact, add it to this file (keep the same layout), bump the "Last updated" line, and **keep it inside the site project and include it in the zip** (and mention in your reply what you added).
 
-Last updated: 2026-12-31 (pair site v4.13.0)
+Last updated: 2026-12-31 (pair site v4.13.1)
 Where this file lives: inside the pairing site project (the repo root of `nels0nfx/TurboFex-Pairing-site`, next to `server.js`). It is NOT in `public/`, so visitors cannot open it. Keep it inside the site zip every time, so it always travels with the project.
 
 ## 0. READ FIRST: the owner's standing preferences and decisions (recorded 2026-12-06 from the whole redesign, v3.6 to v4.0.0)
@@ -942,3 +942,9 @@ Website facts: `botadmin.js` (records in data/fleet, Supabase keys `fl:`), publi
 - `ratelimit.js`: every limit goes through it and MUST be awaited (`await limited(...)`). REDIS_URL shares the counters; the rest (jobs, sessions, sign-ins) is still one-process: do not run two copies.
 - One-time claims are atomic file operations: session take = unlink, webhook = `devcentre/hooks/` (wx), admin codes = `admin/totp-used/` (wx).
 - Tests: `test/security.test.js`, plus two at the end of `test/devcentre.test.js`.
+
+## v4.13.1 - bot "too many requests" fix
+- Cause: the bot (core/dashlink.js, seen in 3.9.3) starts a second asking loop when WhatsApp reconnects while a request is still waiting. The two cut each other off and ask about once a second, hitting the 40-a-minute limit.
+- Site fix: the older request is answered with "wait 120 seconds" (dashctl.js). No bot update needed. Verified locally with the bot's own code.
+- The per-bot limit is recorded in the Security Centre but never auto-blocks.
+- Bot side still has the extra loop; fix it only when the owner asks for a bot task.
